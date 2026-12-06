@@ -51,7 +51,7 @@ For the selected identity the node holds:
 | `auth_address` | Address that will sign this visitor's content, or `null`. |
 | `cert_user_id` | `<name>@xid.epix`, or `null`. |
 | `xid_directory` | Directory name to write under, for example `alice.epix`, or `null`. |
-| `identities` | Every linked identity, each with `xid`, `name`, `tld`, `auth_address`, `directory`, `cert_user_id`, `selected`, `default` and `linked_at`. |
+| `identities` | The identity in effect for this xite (empty when browsing anonymously), with `xid`, `name`, `tld`, `auth_address`, `directory`, `cert_user_id`, `selected` and `linked_at`. Only xites granted `ADMIN` or `CHANNELS`, Epix Mail and the xID manager see every linked identity (with `default`). |
 | `identity_scope` | `inherit` (node default applies), `xite` (an identity chosen for this xite) or `none` (explicitly anonymous here). |
 | `privatekey` | `true` when this node holds the xite's own signing key. It is a flag, never the key. |
 
@@ -77,7 +77,7 @@ async function requireIdentity() {
 
 When the identity changes, the node pushes a `setSiteInfo` event whose `event` field is `["cert_changed", <cert_user_id or null>]`. Re-read your state when you see it. The wrapper forwards these events to the page without any subscription call.
 
-`identityList` and `identitySelect` give finer control if you want to build your own picker. They are described in [identity commands](../api/identity.md). The older `certSelect` command still opens the same picker for pages that were written before xID. `certAdd` is not supported: identities are linked xIDs, not certificates issued by a provider.
+`identityList` and `identitySelect` give finer control. A page sees only its own identity, so the node's picker is the way to let the visitor switch. They are described in [identity commands](../api/identity.md). The older `certSelect` command still opens the same picker for pages that were written before xID. `certAdd` is not supported: identities are linked xIDs, not certificates issued by a provider.
 
 ## Declare the rules
 

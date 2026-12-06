@@ -126,7 +126,6 @@ Returns what the node knows about the bound xite: its address, a summary of its 
       "directory": "alice.epix",
       "cert_user_id": "alice@xid.epix",
       "selected": true,
-      "default": true,
       "linked_at": 1763300000
     }
   ],
@@ -175,7 +174,7 @@ Identity fields:
 | `auth_address` | string or `null` | The address of the identity the visitor uses on this xite. `null` when they browse anonymously. |
 | `cert_user_id` | string or `null` | The identity in the form `<name>@xid.epix`. `null` when anonymous. The field name is kept from the era of provider certificates. |
 | `xid_directory` | string or `null` | The identity's xID name, for example `alice.epix`. It is also the name of the visitor's directory under `data/users/`. |
-| `identities` | array | Every xID identity linked on this node, each with `xid`, `name`, `tld`, `auth_address`, `directory`, `cert_user_id`, `selected`, `default` and `linked_at`. |
+| `identities` | array | The xID identity in effect for this xite (empty when browsing anonymously), with `xid`, `name`, `tld`, `auth_address`, `directory`, `cert_user_id`, `selected` and `linked_at`. Xites granted `ADMIN` or `CHANNELS`, Epix Mail and the xID manager get every linked identity, each also with `default`. See [`identityList`](identity.md#identitylist). |
 | `identity_scope` | string | `"inherit"` when the xite uses the node's default identity, `"xite"` when the visitor chose one for this xite, `"none"` when they chose to be anonymous here. |
 
 Xite fields:
