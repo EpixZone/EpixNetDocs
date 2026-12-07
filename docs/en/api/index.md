@@ -341,10 +341,11 @@ Every command, in alphabetical order. The **Permission** column is a summary; th
 | `FilterIncludeList` | Compatibility stub; always returns an empty array. | None | [Identity](identity.md#filterincludelist) |
 | `filterIncludeList` | Alias of `FilterIncludeList`. | None | [Identity](identity.md#filterincludelist) |
 | `getTrackers` | List the trackers the node announces to. | None | [Xite](xite.md#gettrackers) |
-| `identityDiscover` | Find xID names the chain links to the user's addresses. | None | [Identity](identity.md#identitydiscover) |
+| `identityDiscover` | Find xID names the chain links to the user's addresses. | `ADMIN` | [Identity](identity.md#identitydiscover) |
+| `identityRlnCommitment` | The anonymous mail membership (RLN commitment) of an identity this node holds. | xID manager, Epix Mail, `ADMIN` or `CHANNELS` | [Identity](identity.md#identityrlncommitment) |
 | `identityLinkComplete` | Record an identity once the chain shows it linked. | None | [Identity](identity.md#identitylinkcomplete) |
 | `identityLinkStart` | Begin linking a new identity address to an xID name. | None | [Identity](identity.md#identitylinkstart) |
-| `identityList` | List the linked xID identities and this xite's selection. | None | [Identity](identity.md#identitylist) |
+| `identityList` | This xite's identity and selection (every identity for trusted xites). | None | [Identity](identity.md#identitylist) |
 | `identityRemove` | Forget a linked identity. | `ADMIN` | [Admin](admin.md#identityremove) |
 | `identitySelect` | Choose the identity the xite acts as. | None | [Identity](identity.md#identityselect) |
 | `identitySetDefault` | Set the node-wide default identity. | `ADMIN` | [Admin](admin.md#identitysetdefault) |

@@ -521,13 +521,15 @@ beacon[N] = SHA256(beacon[N-1] || blockHash[N] || proposer[N] || blockTime[N] ||
 
 #### Through the node
 
-The node fetches beacons from the configured chain REST endpoints and returns them to the page. It does not check them against validator signatures, and `vrfLatestBeacon` does not wait for finality: it reads the chain's latest height and returns the beacon stored for the block before it. Treat these answers as coming from the endpoint, and for anything valuable have a contract read the beacon from the precompile instead. These commands need no permission.
+The node checks every beacon against the validators' signatures before it returns it. Validators sign each block's beacon in their vote extensions, and the node verifies those signatures against the validator set it already trusts for xID names. A beacon that more than 2/3 of the voting power did not sign is refused with an `error`, so a hostile chain endpoint cannot hand your page a value of its choosing. Each answer carries `verified: true` when this check passed. It is `false` only for blocks from before the chain started signing beacons, or on a node that has xID verification turned off. These commands need no permission.
+
+`vrfLatestBeacon` takes the chain's latest height from the node's endpoint, so an endpoint can still pick among the beacons of the last couple of minutes (the node refuses older ones). For a draw that must be fair, announce a future block height first and read it with `vrfGetBeacon` once it exists.
 
 | Command | Parameters | Result |
 | --- | --- | --- |
-| `vrfLatestBeacon` | none | `{ height, beacon, proposer, timestamp }` for the block before the chain's latest height |
+| `vrfLatestBeacon` | none | `{ height, beacon, proposer, timestamp, verified }` for a block a couple of heights below the chain's latest |
 | `vrfGetBeacon` | `[height]` | The same shape for one block |
-| `vrfMultiBlockBeacon` | `[end_height, blocks]` | `{ beacon }`, the SHA-256 of `blocks` consecutive beacons ending at `end_height`. `blocks` is 1 to 256. |
+| `vrfMultiBlockBeacon` | `[end_height, blocks]` | `{ beacon, verified }`, the SHA-256 of `blocks` consecutive beacons ending at `end_height`. `blocks` is 1 to 256. `verified` is true when every beacon was verified. |
 | `vrfDeriveRandom` | `[beacon, seed, count]` | An array of `count` hex strings derived from a beacon you pass in. No network call. |
 
 Here `beacon` is a 64 character hex string without a `0x` prefix. On failure a command returns an object with an `error` field. In EpixFrame's promise style that surfaces as a rejection, so use `try` and `catch`.
@@ -535,7 +537,7 @@ Here `beacon` is a 64 character hex string without a `0x` prefix. On failure a c
 ```js title="Read the latest beacon and derive three values"
 try {
   var latest = await epixFrame.cmd("vrfLatestBeacon", []);
-  // { height: 123456, beacon: "9f2c...", proposer: "epixvalcons1...", timestamp: 1790000000 }
+  // { height: 123456, beacon: "9f2c...", proposer: "epixvalcons1...", timestamp: 1790000000, verified: true }
 
   var values = await epixFrame.cmd("vrfDeriveRandom", [latest.beacon, "my-raffle-2026", 3]);
   // ["...64 hex chars...", "...", "..."]

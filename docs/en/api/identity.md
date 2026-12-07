@@ -70,9 +70,11 @@ Notes:
 
 ### identityList
 
-Returns the identities linked on this node, and which one the page's xite uses. Use it to build your own identity picker.
+Returns the identity the page's xite uses, and whether it inherits the default.
 
 **Permission:** none
+
+A page sees only the identity in effect for its own xite: one row, or none when the visitor browses the xite anonymously. It is not told which identity is the node-wide default, and `unlinked` is empty. Showing every xite all of a person's identities would let any xite link those personas, because xID content is public on every hub. The full list goes only to xites the visitor granted `ADMIN` or `CHANNELS`, to Epix Mail and to the xID manager xite. To let the visitor switch identities, open the node's picker with [`certXid`](#certxid).
 
 No parameters.
 
@@ -80,11 +82,11 @@ No parameters.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `identities` | array | One object per linked identity, in link order. See the next table. |
+| `identities` | array | The identity in effect for this xite (zero or one entry); every linked identity, in link order, for a xite that sees the full list. See the next table. |
 | `selected` | string or null | The auth address in effect for this xite, or `null` when it is browsed anonymously. |
-| `default` | string or null | The auth address of the node-wide default identity, or `null`. |
+| `default` | string or null | The auth address of the node-wide default identity, or `null`. Always `null` for a xite that does not see the full list. |
 | `scope` | string | `"inherit"` (the default applies), `"xite"` (an identity chosen for this xite) or `"none"` (explicitly anonymous here). |
-| `unlinked` | array of strings | Identity addresses this node has created that are not linked to a name yet. |
+| `unlinked` | array of strings | Identity addresses this node has created that are not linked to a name yet. Empty for a xite that does not see the full list. |
 
 Each entry of `identities`:
 
@@ -96,7 +98,7 @@ Each entry of `identities`:
 | `directory` | string | The user directory name to write under, the same as `xid`. |
 | `cert_user_id` | string | The label written into user manifests, for example `alice@xid.epix`. |
 | `selected` | boolean | Whether this identity is in effect for this xite. |
-| `default` | boolean | Whether this is the node-wide default. |
+| `default` | boolean | Whether this is the node-wide default. Only present for a xite that sees the full list. |
 | `linked_at` | number or null | Unix time when this node recorded the identity. |
 
 ```js
@@ -139,7 +141,7 @@ Notes:
 
 Asks the chain which xID names are linked to any address this node's user holds, including names this node has not recorded as identities.
 
-**Permission:** none
+**Permission:** `ADMIN`. The answer is every persona of the user, and the node sends all of the user's addresses to the chain endpoint to find it. The node's picker ([`certXid`](#certxid)) already offers discovered names.
 
 No parameters.
 
@@ -159,6 +161,24 @@ var notYetHere = found.filter(function (d) { return d.active && !d.held_locally;
 ```
 
 The node checks each address in turn: the master address, every identity address it has created and every held identity. The command has no time limit of its own, so it can be slow when the chain is slow. An address that is not linked, or that cannot be looked up, is left out.
+
+### identityRlnCommitment
+
+Returns the anonymous mail membership (RLN commitment) of an identity this node holds. The xID manager xite asks for it before it links the identity and passes it in the same `linkIdentity` transaction, so the identity can post to pools whose members come from the chain.
+
+**Permission:** the xID manager xite, Epix Mail, or a xite with `ADMIN` or `CHANNELS`. The commitment ties an identity address to its anonymous posting key.
+
+| Parameter | Type | Meaning |
+| --- | --- | --- |
+| `auth_address` | string | An identity address this node holds, including one from [`identityLinkStart`](#identitylinkstart) that is not linked yet. |
+
+**Returns:** `{ auth_address, commitment }`, where `commitment` is 64 lowercase hex characters. An address this node does not hold returns an error.
+
+```js
+var r = await epixFrame.cmd("identityRlnCommitment", { auth_address: "epix1..." });
+// r.commitment: the last argument of the xID precompile's
+// linkIdentity(name, tld, identityAddress, label, rlnCommitment)
+```
 
 ## Linking a new identity
 
@@ -734,8 +754,10 @@ Signs one record of a signed merge file, such as a post, comment or vote, with t
 | Parameter | Type | Required | Description |
 | --- | --- | --- | --- |
 | `record` | object | yes | The record without `sign` (position 0, or the `record` key). A new record needs either a `key`, or a `nonce` and a `date_added`. |
+| `inner_path` | string | no, but recommended | The merge file the record will be written to, for example `data/users/alice.epix/posts.json` (position 1). The node then adds a signed `ctx` that binds the record to that file of that xite, so it is valid nowhere else. |
+| `address` | string | no | The xite that holds the merge file, when it is not the page's own (position 2). A merger passes the merged hub. The page must be allowed to write there. |
 
-**Returns:** the record with `author`, `post_id` (when it had none) and `sign` filled in.
+**Returns:** the record with `author`, `post_id` (when it had none), `ctx` (when `inner_path` was given) and `sign` filled in.
 
 ```js
 var signed = await epixFrame.cmd("recordSign", [{
@@ -745,15 +767,18 @@ var signed = await epixFrame.cmd("recordSign", [{
   deleted: false,
   date_added: Math.floor(Date.now() / 1000),
   body: "First!"
-}]);
-// Write it into the user's merge file with fileWrite, then sitePublish.
+}, "data/users/" + Page.site_info.xid_directory + "/posts.json"]);
+// Write it into that merge file with fileWrite, then sitePublish.
 ```
 
 Notes:
 
 - `author` is always the address of the signing key, so a page cannot claim another author.
 - A record with a `key` gets a `post_id` derived from the author and the key, so later versions replace earlier ones. Otherwise the `post_id` comes from the author, `nonce` and `date_added`. An edit keeps the `post_id` it already has.
-- Errors: `recordSign: record required`, `record must be a JSON object`, `record needs a nonce or a key`, `record needs a date_added`, and the xID error when no identity is selected.
+- Always pass `inner_path`. A record without `ctx` can be replayed into another user's file or another hub that accepts the same signer. A hub owner can require `ctx` for every record by adding `"record_context": "required"` to the root `content.json`; from then on, records without it are dropped. A record whose `ctx` names another file is always dropped.
+- A page cannot set `ctx` itself: a record that already carries one is refused.
+- A moderation tombstone should carry `target_author`, the author of the post it removes. A tombstone with `target_author` only hides that author's version of the `post_id`, so a tombstone issued for a copy made by someone else cannot hide the original.
+- Errors: `recordSign: record required`, `record must be a JSON object`, `record needs a nonce or a key`, `record needs a date_added`, `recordSign: a record cannot carry the content.json field ctx`, `Forbidden` (no write access to `address`), and the xID error when no identity is selected.
 - The full write pattern, including edits, deletes and moderation tombstones, is in [Signed merge files](../build/files.md#signed-merge-files).
 
 ## Muting authors
