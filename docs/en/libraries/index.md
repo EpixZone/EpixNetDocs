@@ -136,8 +136,8 @@ Keep a short `README.md` next to the vendored files that states where each one c
 ```markdown title="js/lib/README.md"
 | File | Source | SHA-256 |
 | --- | --- | --- |
-| `epixframe.min.js` | epixframe, tag v1.1.0, dist/epixframe.min.js | `<sha256>` |
-| `epixkit.js` | epixkit, commit <commit>, epixkit.js | `<sha256>` |
+| `epixframe.min.js` | epixframe, commit 0f168e2, dist/epixframe.min.js | `2a18e077222ea99523affdb101461692263b4e55451d85898b4765ccedaec543` |
+| `epixkit.js` | epixkit, commit dbba407, epixkit.js | `78cb9e941eb6d6dccf086d535ece969fb99fd8a1a3537ee6ed8f34ecb0434b5c` |
 | `ethers.umd.min.js` | ethers 6.13.4, UMD build | `<sha256>` |
 ```
 
@@ -195,8 +195,8 @@ For what these xites do from a user's point of view, see [Featured xites](../sta
 
 ## Versions and stability
 
-- **EpixFrame** is at `v1.1.0`. Xites that vendor 1.0.x should update: 1.1.0 fixes helpers that did not match the node (see [Upgrading from 1.0.x](epixframe.md#upgrading-from-10x)). The package is not published to the npm registry.
-- **EpixKit** has no tags. Pin the commit you copied.
+- **EpixFrame** is tagged at `v1.1.1`. The example xite uses [`0f168e2`](https://github.com/EpixZone/epixframe/tree/0f168e201b9d46525aa7f4aa47e9a15e69cb0ad8/dist) for the newer wrapper origin checks. The package is not published to the npm registry.
+- **EpixKit** has no tags. [Commit `dbba407`](https://github.com/EpixZone/epixkit/blob/dbba4072f0182c0636b493d232f53d40c73794e3/epixkit.js) selects the configured chain before the Epix Wallet account prompt.
 - **The contract kits** are examples and starting points. Read [Contract kits](contracts.md) for which deployed addresses are published.
 - **The UI kit** has no version number. Copy the two CSS files together, since the component file depends on the token file.
 

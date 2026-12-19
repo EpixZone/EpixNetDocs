@@ -11,7 +11,7 @@ The name is used for two things. The **EpixFrame API** is the set of commands a 
 | | |
 | --- | --- |
 | Repository | [EpixZone/epixframe](https://github.com/EpixZone/epixframe) |
-| Version | 1.1.0 (tag `v1.1.0`) |
+| Example build | [`0f168e2`](https://github.com/EpixZone/epixframe/tree/0f168e201b9d46525aa7f4aa47e9a15e69cb0ad8/dist), after the `v1.1.1` tag |
 | License | MIT |
 | Dependencies | None |
 | Size | About 12 KB minified, 29 KB unminified |
@@ -28,13 +28,13 @@ The repository's `dist/` folder contains three builds:
 | `dist/epixframe.js` | UMD, readable | You load scripts with `<script>` tags and want to read or debug the source. Most official xites ship this one |
 | `dist/epixframe.esm.js` | ES module | You use `import`, with or without a bundler |
 
-Copy the file you chose to a folder such as `js/lib/` in your xite, record where it came from, and keep the license file next to it. Take it from the `v1.1.0` tag.
+Copy the file you chose to a folder such as `js/lib/` in your xite, record where it came from, and keep the license file next to it. The example xite uses [commit `0f168e2`](https://github.com/EpixZone/epixframe/tree/0f168e201b9d46525aa7f4aa47e9a15e69cb0ad8/dist). It includes the wrapper origin checks added after `v1.1.1`.
 
 !!! note "Not on the npm registry"
     The repository has a `package.json` named `@epixzone/epixframe`, but the package is not published to the npm registry at the time of writing, so `npm install @epixzone/epixframe` does not work. Copy the file from the repository instead.
 
 !!! tip "Xites that ship 1.0.x"
-    If your xite vendors EpixFrame 1.0.x, replace the file with the 1.1.0 build of the same name. 1.1.0 fixes several helpers that did not match the node, and code written for 1.0.x keeps working. [Upgrading from 1.0.x](#upgrading-from-10x) lists what changed.
+    If your xite vendors EpixFrame 1.0.x, replace the file with the current build of the same name. 1.1.0 fixes several helpers that did not match the node, and code written for 1.0.x keeps working. [Upgrading from 1.0.x](#upgrading-from-10x) lists what changed.
 
 ## Load the library
 
@@ -142,7 +142,7 @@ Your page never talks to the node directly. The node serves a trusted page calle
 
 1. The wrapper loads your page with a one-time `wrapper_nonce` parameter in its URL. The node uses the nonce to authorize that page load.
 2. When an `EpixFrame` instance is constructed it reads the nonce from `document.location.href`, starts listening for `message` events, and posts `{cmd: "innerReady"}` to `window.parent`.
-3. Every message the library sends carries the nonce and a numeric `id` that starts at 1 and increases. The wrapper only accepts messages that come from your frame and its expected origin. A xite can also opt into a strict nonce check on every message by setting `postmessage_nonce_security` in its [content.json](../build/content-json.md).
+3. Every message the library sends carries the nonce and a numeric `id` that starts at 1 and increases. EpixFrame accepts replies and events only from the parent window at a recognized wrapper origin. The wrapper only accepts messages that come from your frame and its expected origin. A xite can also opt into a strict nonce check on every message by setting `postmessage_nonce_security` in its [content.json](../build/content-json.md).
 4. Once the wrapper's WebSocket is open and your page has introduced itself, the wrapper posts `wrapperOpenedWebsocket`. The library calls `onOpenWebsocket()`.
 5. When you call `cmd()`, the wrapper either handles the command itself (the `wrapper...` commands, such as notifications and history) or forwards it to the node. The answer comes back as `{cmd: "response", to: <id>, result: ...}` and the library resolves the matching promise or callback.
 6. The library answers the wrapper's `ping` with `pong`, and repeats `innerReady` if the wrapper asks with `wrapperReady`.
