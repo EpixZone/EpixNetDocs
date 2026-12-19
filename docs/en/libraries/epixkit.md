@@ -6,7 +6,7 @@ description: Complete reference for EpixKit, the single-file wallet connection l
 
 EpixKit is a small wallet connection library for xites and other web apps that use Epix Chain. This page is the complete reference: every option, every method, what the picker does, and the limits you should know about. It is for developers who want a **Connect wallet** button without building wallet discovery themselves. For a guided walkthrough, start with [Connect a wallet](../web3/wallet-connect.md).
 
-EpixKit does one job. It finds the EVM wallets installed in the visitor's browser, lets the visitor pick one, asks that wallet for an account, switches it to the network you configured, and returns the wallet's raw provider. Encoding transactions and calling contracts is left to the EVM library you choose.
+EpixKit does one job. It finds the EVM wallets installed in the visitor's browser, lets the visitor pick one, requests an account and the configured network, and returns the wallet's raw provider. Encoding transactions and calling contracts is left to the EVM library you choose.
 
 | | |
 | --- | --- |
@@ -21,7 +21,7 @@ EpixKit does one job. It finds the EVM wallets installed in the visitor's browse
 
 ## Install
 
-Copy `epixkit.js` from the repository into your xite (for example to `js/lib/epixkit.js`), keep its license file next to it, and load it with a script tag. See [Vendoring](index.md#vendoring-ship-local-copies).
+Copy [`epixkit.js` at `dbba407`](https://github.com/EpixZone/epixkit/blob/dbba4072f0182c0636b493d232f53d40c73794e3/epixkit.js) into your xite (for example to `js/lib/epixkit.js`), keep its license file next to it, and load it with a script tag. See [Vendoring](index.md#vendoring-ship-local-copies).
 
 ```html title="index.html"
 <script src="js/lib/epixkit.js"></script>
@@ -76,7 +76,7 @@ Call `init()` once, before `connect()`. Calling it again replaces the configurat
 
 | Option | Type | Description |
 | --- | --- | --- |
-| `chainId` | `string` | Chain ID as a hex string, for example `"0x77C"`. EpixKit asks the wallet to switch to this network after connecting. Without it, no network switch is requested |
+| `chainId` | `string` | Chain ID as a hex string, for example `"0x77C"`. EpixKit asks the wallet to use this network during connection. Without it, no network switch is requested |
 | `chainName` | `string` | Network name shown by the wallet when it adds the network |
 | `rpcUrls` | `string[]` | RPC endpoints given to the wallet when it adds the network |
 | `blockExplorerUrls` | `string[]` | Block explorer URLs given to the wallet when it adds the network |
@@ -146,8 +146,8 @@ Returns a promise for `{ provider, address, walletName, walletIcon }`. Call it f
 
 1. **Discover.** EpixKit asks wallets to announce themselves again, waits 150 milliseconds for late announcements, and builds the wallet list (see [Wallet discovery and ordering](#wallet-discovery-and-ordering)).
 2. **Pick.** If the wallet used last time is installed, it is selected without showing the picker. Otherwise the picker opens, even when only one wallet is installed, so the visitor always sees which wallet is about to connect.
-3. **Connect.** The dialog shows a connecting state while EpixKit sends `eth_requestAccounts` to the wallet.
-4. **Switch network.** If you configured `chainId`, EpixKit sends `wallet_switchEthereumChain`. If the wallet answers that it does not know the network (error code `4902`), EpixKit sends `wallet_addEthereumChain` with your configuration.
+3. **Connect.** For Epix Wallet, EpixKit first requests the configured chain so the connection prompt shows the intended network. It then sends `eth_requestAccounts`. For other wallets, it requests accounts first.
+4. **Switch network.** After the account request, EpixKit calls `wallet_switchEthereumChain` for the configured `chainId`, including on Epix Wallet. If the wallet answers that it does not know the network (error code `4902`), EpixKit sends `wallet_addEthereumChain` with your configuration.
 5. **Read the account.** EpixKit sends `eth_accounts` and takes the first account.
 6. **Finish.** The choice of wallet is remembered, the dialog closes, and the promise resolves.
 
