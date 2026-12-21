@@ -149,18 +149,16 @@ If a device is lost or a key may have been copied, open the name's page and clic
 
 A name can also be the address of a xite, so that visitors type `yourname.epix` instead of a long `epix1...` address.
 
-**Check the address length first.** New Xites and clones have 63-character addresses. Older Xites keep their 43-character addresses. Your wallet and linked identity addresses stay the same.
-
-!!! warning "Native addresses and the xID manager"
-    The current [manager input check](https://github.com/EpixZone/EpixNet-xAuth/blob/main/js/wallet/XidContract.js) uses the [20-byte account validator](https://github.com/EpixZone/EpixNet-xAuth/blob/main/js/utils/Bech32.js). It rejects native 63-character Xite addresses, including in URLs. The chain can store the full address. Use a compatible client or the [precompile instructions](../web3/xid.md#give-your-xite-a-name). Never shorten the address or substitute your wallet address.
-
-For a 43-character Xite, use the manager.
+New Xites and clones have 63-character hybrid addresses. Older Xites keep their 43-character addresses. The [updated xID manager](https://github.com/EpixZone/EpixNet-xAuth/pull/28) accepts both in the **EpixNet xite** record. Your wallet and linked identity addresses stay the same.
 
 1. Publish your Xite and open it in EpixNet.
 2. Copy its entire `epix1…` address or the full URL.
 3. On the name's page, open **Xite & other records** and choose to set a record. The **EpixNet xite** record type is selected for you.
-4. Paste the address. A preview shows the destination. Only the xite address is stored.
+4. Paste the address or URL. Check that the preview matches the full address of your Xite. Only the address is stored.
 5. Click **Save xite address** and approve the transaction.
+
+!!! note "If the manager rejects a 63-character address"
+    Check the hint below **Xite address or URL**. If it lists both lengths, copy the address again and check the preview. Older versions accept only 43 characters. Update the xID Xite or use a [compatible client](../web3/xid.md#give-your-xite-a-name). Never shorten the address or substitute your wallet address.
 
 After the transaction confirms, EpixNet nodes can resolve the name to your xite. Nodes cache name lookups, so the change can take a while to appear everywhere. On your own node you can speed that up with **Clear xID Cache** on the Config page.
 

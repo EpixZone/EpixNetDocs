@@ -430,7 +430,7 @@ What this means for your xite:
 
 ### Give your xite a name
 
-The name owner sets record type `65280` to the full, verified Xite address. The [xID manager form](https://github.com/EpixZone/EpixNet-xAuth/blob/main/js/wallet/XidContract.js) currently uses a [20-byte Bech32 check](https://github.com/EpixZone/EpixNet-xAuth/blob/main/js/utils/Bech32.js), so it accepts legacy addresses and rejects native Bech32m addresses. The precompile accepts the complete 63-character string through the same `setDNSRecord` method.
+The name owner sets record type `65280` to the full, verified Xite address. The same `setDNSRecord` method accepts both formats. Follow the [updated xID manager](https://github.com/EpixZone/EpixNet-xAuth/pull/28) when validating a destination. Require the `epix` prefix and check both the checksum and the decoded payload length. Legacy addresses use Bech32 with 20 bytes (43 characters). Native hybrid addresses use Bech32m with 32 bytes (63 characters). Keep wallet and linked identity validation separate.
 
 After the user verifies the destination and chooses to save it, call the [transaction helper](contracts.md#sending-a-transaction) with the ABI above. Pass the bare label in `name` and the complete address in `xiteAddress`. Use the address from the published Xite, never a URL, wallet address or shortened prefix.
 

@@ -170,11 +170,8 @@ Follow [Co-signers and directory access](signing-access.md) for setup, review an
 
 A `.epix` name such as `mysite.epix` is registered on Epix Chain through xID and points at a xite address. Names are managed in the xID xite. You need the Epix Wallet and some EPIX for the registration fee; see [xID](../start/xid.md).
 
-!!! note "Check the address format first"
-    The current xID manager form accepts 43-character addresses. The on-chain record can store the full 63-character value. For a native xite, share the full address directly or use a compatible client for the [xID precompile](../web3/xid.md#give-your-xite-a-name). Never shorten the address or substitute the owner's wallet account.
-
 1. **Register the name.** Open the [xID xite](../start/xid.md) and register `mysite.epix` with your wallet.
-2. **Point the name at the xite.** For an older xite, set the **EpixNet xite** record in the xID manager. For a native xite, a compatible client can set record type `65280` to the entire address. Check that the name resolves to this exact xite before sharing it.
+2. **Point the name at the xite.** In the [xID manager](../start/xid.md#point-a-name-at-a-xite), paste the full address or URL into the **EpixNet xite** record. For a 63-character address, use a version that lists both address lengths in the field hint. Check the preview before saving and verify that the name resolves to this exact xite before sharing it.
 3. **Claim the name in the xite.** In the xite sidebar's **Manage** tab, enter `mysite.epix` in **xID name** and choose **Save xite settings**, then **Sign and publish**. This sets `domain` in `content.json`.
 
 Both directions matter. The record makes `mysite.epix` resolve to your address. The `domain` claim lets a node that reached the xite by address learn the name; the node only displays it after checking that the name really resolves to this address. Once verified, opening the address form redirects to the name form.
