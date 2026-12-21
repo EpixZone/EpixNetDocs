@@ -49,6 +49,19 @@ Pick the path that matches what you want to do today.
 
 </div>
 
+## Updating an existing setup
+
+These guides follow the [Rust node on main](https://github.com/EpixZone/EpixNet). Installed builds can differ. [Check feature compatibility](start/install.md#check-feature-compatibility) before upgrading a publisher or connecting peers.
+
+| If you are… | Start here |
+| --- | --- |
+| Moving a xite to another device | [Back up your publishing profile](build/publishing.md#owner-keys) and keep the signed root. |
+| Sharing publishing duties | [Grant a directory or require co-signers](build/signing-access.md). |
+| Using private messages | [Check sender verification and key downloads](start/xid.md#public-key-bundles). Mail is optional. |
+| Connecting two phones without internet | [Set up nearby mesh](start/privacy.md#nearby-phones). |
+| Building for many users | [Fetch selected user directories](build/user-content.md#selective-user-sync). |
+| Adding an interactive app | [Run an EVX session](build/evx.md#interactive-sessions) with permission to connect and save state. |
+
 ## Understand the platform
 
 A xite is a folder of ordinary web files with a signed manifest. Peers that visit it keep a copy and serve it to others.

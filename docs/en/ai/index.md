@@ -78,7 +78,7 @@ Three facts about signing explain this pattern:
 
 - **Everything in the folder is published unless `ignore` excludes it.** That includes `AGENTS.md`, tests, notes and anything else an agent creates.
 - **Only files whose own name starts with a dot are skipped automatically.** A file inside a dot directory, such as `.git/config` or `.claude/settings.json`, is signed unless the directory is excluded. `\\.git` also covers `.github/`. See [What signing always skips](../build/content-json.md#what-signing-always-skips).
-- **A new xite starts with an empty `ignore`.** That holds whether you create it from the Dashboard or with `epix-server siteCreate`, so set `ignore` yourself before your first signature. (On EpixNet v0.6.8 a xite created from the Dashboard inherits the Dashboard's own pattern instead. Replace it with yours.)
+- **A new xite starts with an empty `ignore`.** That holds whether you create it from the Dashboard or with `epix-server siteCreate`, so set `ignore` yourself before your first signature.
 
 Publishing your tests and context file is a legitimate choice (the official xites publish their `README.md` and tests). Decide deliberately.
 
@@ -350,7 +350,7 @@ No agent can do these, by design:
 | Never give an agent | Why |
 | --- | --- |
 | Your master seed or `private/users.json` | The seed derives your identities and owner keys. Whoever has it controls all of them. |
-| A xite's owner private key | Whoever holds it can publish new versions of the xite. |
+| A xite's owner private key | This is a publishing credential. Hybrid roots also require the original profile’s ML-DSA-65 key. |
 | A wallet seed phrase, private key or unlocked wallet | Transactions cannot be undone. |
 | A browser profile with the Epix Wallet | Same reason. |
 

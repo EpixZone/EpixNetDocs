@@ -33,7 +33,7 @@ mkdocs serve
 
 Open `http://127.0.0.1:8000/`. The page reloads when you save a file.
 
-Before you open a pull request, run a strict build. It fails on broken internal links, missing anchors and pages that are not in the navigation:
+Before you open a pull request, run a strict build. It fails on broken internal links and missing anchors. Also check for pages omitted from navigation in the build log.
 
 ```sh
 mkdocs build --strict
@@ -94,9 +94,11 @@ The same build is served in three ways, and the page cannot assume which one it 
 
 Two theme behaviors are deliberately switched off because they contact other hosts: web fonts from a font service (the fonts ship in `docs/en/assets/fonts/`) and the live repository statistics in the header (`docs/overrides/partials/source.html`). Keep it that way. A reader on Tor or on an offline mesh must be able to use every page.
 
+Run `scripts/test-build-xite.sh` with the virtual environment active and `rsync` installed to check a disposable build, including preservation of the manifest and signing cache.
+
 ## Publish a build to the docs xite
 
-Only a holder of the docs xite's owner key can publish. Everyone else can still run the first two steps to preview their change inside a real wrapper.
+Publication follows the xite’s [signing policy](../build/publishing.md#working-with-more-than-one-signer). For a local preview, use a separate test xite you control. The build script removes files that are absent from the build, so check the destination first.
 
 1. Build and copy the site into the xite folder inside your node's [data directory](../internals/data-directory.md):
 
@@ -104,7 +106,7 @@ Only a holder of the docs xite's owner key can publish. Everyone else can still 
     scripts/build-xite.sh "<data folder>/data/<docs xite address>"
     ```
 
-    The script runs a strict build, then mirrors `site/` into the folder. It keeps `content.json`, and it leaves out source maps, sitemaps and unused search language files.
+    The script runs a strict build, then mirrors the temporary build into the folder. It preserves `content.json` and `.sign-cache.json` and leaves out source maps, sitemaps and unused search language files.
 
 2. Open the xite in your node and click through it. Your node serves the files in that folder as they are, so you see the new build immediately, before anything is signed.
 

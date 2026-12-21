@@ -51,18 +51,18 @@ The node chooses the folder in this order:
 
 ## `data/`: your xites
 
-Each xite lives in `data/<address>/`. The folder is the xite: the same files the owner signed, laid out the same way.
+Each Xite lives in `data/<address>/`. Keep the full canonical `epix1…` address as the directory name. Legacy Xites use 43 characters and new native Xites use 63. The folder contains the files this node holds and any local drafts.
 
 | Path inside `data/<address>/` | What it is |
 | --- | --- |
 | `content.json` | The signed manifest. See the [content.json reference](../build/content-json.md). |
 | The xite's files | HTML, scripts, styles, images and data, at the paths the manifest lists. |
 | `dbschema.json` | The description of the xite's SQL database. The database is a cache built from the xite's JSON files and can be rebuilt at any time. See [Database](../build/database.md). |
-| `data/users/<user>/` | One directory per user who posted, with that user's own signed `content.json` and data files. In xites that identify users by xID, the directory is named after the name, for example `alice.epix`. See [User content](../build/user-content.md). |
+| `data/users/<user>/` | A locally held user's signed manifest and files. The directory can use an xID name such as `alice.epix` or an author account address. [Selective User Sync](edx.md#selective-user-sync) lets a reader keep just a subset. |
 | `pool/w<week>/<xx>.json` | Shards of an anonymous envelope pool, for xites that declare one. See [Channel cryptography](channels-crypto.md). |
 | `<file>.piecemap.msgpack` | The piece map of a big file. See [Files](../build/files.md). |
 
-Everything under `data/` is public in the sense that peers who ask for these xites receive the signed files. Unsigned edits you make locally are not sent to anyone until you sign and publish.
+Treat published files as public. Peers can keep copies even after you stop serving them. A selective reader skips automatic relaying of other users' cached directories. Unsigned local drafts stay on this node.
 
 If you own a xite, its folder in `data/` is your working copy: you edit files there, then sign and publish.
 
@@ -76,7 +76,7 @@ If you own a xite, its folder in `data/` is your working copy: you edit files th
 | `users.json` | Your master seed, the keys derived for each xite, your linked xID identities with their keys, and the owner keys of xites you created. This is the file that recovers your identity. |
 | `users_multi.json` | Additional users, on desktop builds with multi-user support. |
 | `config.json` | Node settings. The Config page writes it. You can edit it by hand while the node is stopped. It must be valid JSON. |
-| `xites.json` | The registry of xites this node serves, with their per-xite settings. |
+| `xites.json` | The registry of Xites this node serves, with their settings. `requested_optional` maps each [pending download](../build/files.md#pending-downloads) to its signed object hash. |
 | `sites.json` | The registry written by an older node. It is copied to `xites.json` once and then left in place. |
 | `permissions.json` | Permissions you granted to xites. |
 | `filters.json` | Your mutes and blocked xites. |
@@ -84,9 +84,12 @@ If you own a xite, its folder in `data/` is your working copy: you edit files th
 | `pins.json` | Optional files you pinned, so they stay pinned across restarts. |
 | `optional_limit` | The storage limit for optional files. The default is `10%`. |
 | `chart.db` | Statistics behind the dashboard charts. |
-| `channels.db` | The private channel index: decrypted messages, search index, ratchet sessions. It is never shared with peers. |
+| `channels/identity.db` | Channel identity setup, private prekeys, device key pins, revocations and used conversation openers shared across channel Xites. |
+| `channels/<channel address>.db` | One private database per channel Xite with threads, messages, search index, sessions and outbox. |
+| `channels/unclaimed.db` | Conversations set aside when an older shared `channels.db` was split. Present only on some upgraded nodes. |
 | `rln_usage.json`, `rln_roots.json`, `rln_poison.json` | State of anonymous rate limiting for pools that require it. |
-| `evx/` | State of the EVX service: `state.sqlite` and the `workspaces/` of granted programs. |
+| `evx/state.sqlite` | EVX grants, job history and verified publisher key fingerprints. A publisher pin survives revoking a grant. |
+| `evx/workspaces/` | Private workspace files for EVX programs. |
 | `addons/` | Browser extensions installed from xites. |
 | `avatar-cache/` | Cached profile pictures. |
 | `cache/merger-index-v1/` | Disposable database projections for merger xites. Safe to lose. They are rebuilt. |
@@ -95,6 +98,8 @@ If you own a xite, its folder in `data/` is your working copy: you edit files th
 
 Plugin on and off switches are stored in `config.json`, in the `plugins_disabled` and `plugins_enabled` lists.
 
+Keep a complete copy of a stopped node before upgrading. Opening the new EVX database upgrades its schema from 13 to 14. The channel identity database uses schema 2. Older software can refuse these databases. The [Backup page](#what-to-back-up) omits both.
+
 ## The object store
 
 | Path | What it holds |
@@ -102,7 +107,7 @@ Plugin on and off switches are stored in `config.json`, in the `plugins_disabled
 | `edx-store/index.redb` | The index of content-addressed objects. |
 | `edx-store/sparse/` | Partially or fully downloaded large objects and their verification trees. |
 | `edx-store/slabs/` | Pack files of small complete objects and encrypted shards. |
-| `edx-node.key` | This node's identity key on the peer network. It is created with owner-only permissions. Keeping it lets the node keep its standing with peers across restarts. |
+| `edx-node.key` | Private seed material for this node's EDX2 peer identities. The node derives separate direct and overlay identities and their ML-DSA keys. Keeping the file preserves those identities across restarts. |
 
 The store is a cache of objects fetched from other peers, limited by a quota. Files that belong to a complete xite live in `data/<address>/`, and the index only records where. See [EDX content distribution](edx.md).
 
@@ -171,7 +176,7 @@ The **Backup** page of the node (`/Backup`) creates archives you can restore on 
 | --- | --- | --- |
 | Keys and identity | `private/users.json`, `private/users_multi.json` | Recovers your identity and the keys of xites you own. This is the one you cannot recreate. |
 | Node settings | `private/config.json` | Convenience. |
-| Xites and xite data | `private/xites.json`, `private/permissions.json`, `private/filters.json` and every `data/<address>/` tree | So the node serves the same xites again without downloading them. |
+| Xites and xite data | `private/xites.json`, legacy `private/sites.json` when present, `private/permissions.json`, `private/filters.json` and local Xite trees, excluding declared pool folders | Restores locally held files for both address formats. Missing users and pool records still depend on reachable peers. |
 | Onion and I2P address keys | The onion identity key and `i2p/destination.key` | Keeps your `.onion` and `.b32.i2p` addresses after a move. |
 
 Restoring never changes a running node. The selection is staged in `restore-pending/` and applied at the next start.
@@ -179,20 +184,23 @@ Restoring never changes a running node. The selection is staged in `restore-pend
 Things the built-in backup does not include:
 
 - **The browser profile.** The Epix Wallet extension keeps its storage in `firefox-profile/`. Back up your wallet with the wallet's own tools. See [Browser and wallet](../start/browser-wallet.md).
-- **The private channel index** (`private/channels.db`). Your decrypted message history is local to the node.
+- **Private channels.** The archive leaves out `private/channels/`, including message history, peer pins, prekeys and sessions. A restored identity on a fresh device must verify contacts again and generate fresh prekeys. It cannot open pending conversations sealed to missing old keys. If the old device remains in use, link a separate device identity.
+- **EVX and peer state.** EVX workspaces, grants, publisher pins and `edx-node.key` are outside the archive. A fresh installation also loses the separate optional-file pins in `private/pins.json`.
 - **Caches and logs.** The object store, name caches, tracker book and logs are rebuilt as the node runs.
 - **Other Tor and I2P state.** Guards, circuits and router identities are specific to one machine and are deliberately left out.
 
-If you prefer to copy files yourself, stop the node first and copy `private/` and `data/`. Treat any copy of `private/` exactly as you treat the original.
+For a full recovery copy, stop the node first and preserve the complete data folder. Protect the copy like the original. A [local profile](../build/messaging.md#local-profiles) can recover its keys from the master seed, but its history also needs the signed Xite data from a backup or a peer.
 
-!!! tip "Recovering the key of a xite you own"
-    Owner keys can be recovered from the master seed in `users.json` together with the `address_index` recorded in the xite's signed `content.json`, even on an installation whose `users.json` is older than the xite. Turn on **This is my xite** in the xite sidebar to attempt it. Xites created by early versions may lack `address_index`. For those you need a `users.json` backup that contains the key, or the key itself. See [Publishing](../build/publishing.md).
+!!! tip "Recovering publisher keys"
+    Keep the publishing profile's original master seed, the signed root with its `address_index` and a separate backup of any imported owner key. A profile that created a native Xite can recover the owner account key from the seed and original index. The node derives the ML-DSA-65 key from the same profile seed and that account's 43-character address. The number of Xites present after restore does not matter. Use **This is my xite** in the sidebar to attempt recovery.
+
+    Early Xites without an index need the saved owner key. For an enrolled legacy Xite the original profile seed is also needed to reconstruct the ML-DSA key. A classical private key by itself cannot restore hybrid publishing. A directory delegate can recover their own key from their profile seed and the canonical Xite address. The current signed root decides whether the grant is still valid. See [Publishing](../build/publishing.md).
 
 ## Moving the folder
 
-Use **Config > Storage** to move the data folder. The move is applied at the next start: the node copies `private/` and `data/` to the new location before it opens any database, and switches only after the copy has finished. The original stays in place as a backup, so the destination needs room for a full copy.
+Use **Config → Storage** to select a new location by absolute path and restart. For a new destination, the node copies `private/` and `data/` before opening any database, then switches after the copy finishes. The original stays in place, so the destination needs room for a full copy. Selecting an existing complete node directory switches to the identity and data already there. The node refuses to merge partial copies.
 
-Browser profiles, wallet extension storage and browser certificates are not part of the move. They stay in the original folder.
+Browser profiles, wallet extension storage, browser certificates, transport keys and other files outside those two directories stay in the original folder. On desktop, wait for the EpixNet tray to return, close the old browser window and reopen the browser from the tray.
 
 Do not delete the source or merge partial folders by hand if a move fails. Fix the problem named in the startup error and start the node again.
 

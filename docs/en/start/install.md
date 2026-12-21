@@ -33,7 +33,7 @@ The same node also runs without the browser, as a standalone or headless server.
 
     ---
 
-    A per-user installer, or a source build with the Visual Studio C++ tools.
+    A per-user installer, a portable ZIP for NTFS drives or a source build with the Visual Studio C++ tools.
 
     [Windows guide](install-windows.md)
 
@@ -68,7 +68,7 @@ The same node also runs without the browser, as a standalone or headless server.
 | Platform | Release download | What it contains |
 | --- | --- | --- |
 | Linux (64-bit Intel/AMD) | `.deb`, `.rpm`, `.AppImage`, `.tar.gz` | EpixNet Browser with a bundled Firefox ESR, Epix Wallet, the node, and the standalone `epix-server` command for headless use |
-| Windows (64-bit Intel/AMD) | `Epix-Setup-<version>.exe` | EpixNet Browser with a bundled Firefox ESR, Epix Wallet and the node, installed for the current user |
+| Windows (64-bit Intel/AMD) | `Epix-Setup-<version>.exe` or [portable ZIP](install-windows.md#portable) | EpixNet Browser with a bundled Firefox ESR, Epix Wallet and the node |
 | macOS 11 or later | `Epix-<version>.dmg` | The EpixNet app: EpixNet Browser with a bundled Firefox ESR, Epix Wallet and the node |
 | Android 8 or later (64-bit ARM) | `epix-android-<version>.apk` | The node inside an app that uses GeckoView (Firefox's engine), with the wallet built in |
 | iOS 17 or later | None | Build the app with Xcode on a Mac |
@@ -77,12 +77,14 @@ Features vary by platform. For example, the standalone `epix-server` command shi
 
 ## Release downloads
 
-Prebuilt packages are attached to each release on GitHub:
+Check the **Assets** section of the GitHub release for your platform.
 
 - [Latest stable release](https://github.com/EpixZone/EpixNet/releases/latest)
 - [All releases](https://github.com/EpixZone/EpixNet/releases)
 
-At the time of writing the latest release is v0.6.8. It ships these files:
+Package availability varies by tag. A newly published tag may appear before the downloads are ready. Check [all releases](https://github.com/EpixZone/EpixNet/releases) for a complete set. These guides describe current source behavior. Older builds can differ, especially for [hybrid Xites](how-it-works.md#addresses-and-keys), [EDX2](how-it-works.md#how-files-move-edx) and [mobile EVX](../build/evx.md).
+
+Use compatible EDX2 builds on both sides of a connection, including seed nodes and phones. An EDX1 node cannot transfer files to or from an EDX2 peer.
 
 | File | Use it for |
 | --- | --- |
@@ -91,13 +93,30 @@ At the time of writing the latest release is v0.6.8. It ships these files:
 | `EpixNet-<version>-x86_64.AppImage` | openSUSE, Arch, Manjaro, EndeavourOS and other current glibc desktops |
 | `epix-linux-<version>.tar.gz` | Manual installs and headless Linux servers |
 | `Epix-Setup-<version>.exe` | Windows installer |
+| `EpixNet-Portable-<version>-x64.zip` | [Windows Portable](install-windows.md#portable) |
 | `Epix-<version>.dmg` | macOS disk image |
 | `epix-android-<version>.apk` | Direct installation on Android |
-| `epix-android-<version>.aab` | App store bundle. It cannot be installed directly; use the APK |
+| `epix-android-<version>.aab` | Google Play bundle when signed and included. Install the APK for direct use. |
 | `SHA256SUMS` | SHA-256 checksums for the four Linux packages and the helper script |
 | `enable-epixnet-sandbox.sh` | Recovery helper for the browser sandbox permission on Ubuntu (see the [Linux guide](install-linux.md#appimage-sandbox)) |
 
 The Linux packages are compatibility targets, not a promise that every distribution and version has been tested. Check the release notes for the platforms validated for a particular build.
+
+### Check feature compatibility
+
+Use the [version and commit](running.md#version) to identify your build. These milestones refer to source tags. An installer may take longer to appear. For peer-to-peer features, check both ends of the connection.
+
+| Source milestone | What changed |
+| --- | --- |
+| [v0.7.5](https://github.com/EpixZone/EpixNet/releases/tag/v0.7.5) | [Nearby mesh](privacy.md#nearby-phones) on iOS and Bluetooth-assisted Wi-Fi for mixed phone pairs. |
+| [v0.7.7](https://github.com/EpixZone/EpixNet/releases/tag/v0.7.7) | [Mobile EVX](../build/evx.md#interactive-sessions) networking, persistent sessions and a five-minute foreground budget. Root publishing supports multiple approvals. |
+| [v0.7.8](https://github.com/EpixZone/EpixNet/releases/tag/v0.7.8) | Mail became optional, channels became per-xite and [selected optional files](../build/files.md#pending-downloads) gained background retries. |
+| [v0.7.9](https://github.com/EpixZone/EpixNet/releases/tag/v0.7.9) | Hybrid signing for existing xites, EDX2 peer transport and [Selective User Sync](../build/user-content.md#selective-user-sync). EDX1 and EDX2 nodes cannot exchange files. |
+| [After v0.7.9, change #887](https://github.com/EpixZone/EpixNet/pull/887) | Native 63-character addresses by default for new xites and fresh clones, with [directory grants](../build/signing-access.md#delegate-a-directory) for developers. |
+
+### Verify a release
+
+When a release includes `epix-release-v1.json`, follow the [hybrid release verification guide](https://github.com/EpixZone/EpixNet/blob/main/docs/hybrid-releases.md#offline-verification). It checks the complete asset set and both signatures against a trusted tag, commit, signer address and ML-DSA fingerprint. Obtain the expected values independently. Keep platform signing checks enabled.
 
 ### Verify a Linux download
 
@@ -130,7 +149,7 @@ From a checkout you can build three different things:
 
 | Build | Command | Result |
 | --- | --- | --- |
-| Standalone node | `cargo build --release -p epix-server` | The `epix-server` binary: node, command line actions, system browser or headless |
+| Standalone node | `cargo build --release --locked -p epix-server -p evx-worker` | Node, command line actions and [EVX](../build/evx.md) worker for system browser or headless use |
 | Full desktop | `./scripts/run-browser.sh` | EpixNet Browser with the wallet, launched straight from the checkout |
 | Mobile app | See the [Android](install-android.md) and [iOS](install-ios.md) guides | The node packaged for a phone |
 
@@ -174,14 +193,14 @@ From a checkout you can build three different things:
 
 The first start takes longer than later ones: the node prepares its data folder, connects to peers, and downloads the Dashboard xite. A xite loads only when a copy is available locally or from a reachable peer, so loading times depend on who is online.
 
-EpixNet does not change your operating system's default web browser.
+A fresh node enables private channels without installing Epix Mail. Linking an identity adds the xID directory. [Dashboard](dashboard.md#open-the-dashboard) explains featured tiles and mobile build differences.
 
 ## Updating and removing
 
 - **Update** by installing the newer package over the old one. Quit EpixNet from the tray first on desktop. A source checkout updates with Git and a rebuild.
 - **Remove** the application with your platform's normal uninstall method.
 
-Uninstalling removes the program files only. Your profiles, keys, wallets and xites stay in your [data folder](running.md#data-folder) until you delete it yourself.
+Desktop uninstallers normally preserve your [data folder](running.md#data-folder). Deleting a portable folder or removing a phone app can erase local data. Back up your node and [wallet](browser-wallet.md) separately first.
 
 !!! danger "Back up before you delete the data folder"
 

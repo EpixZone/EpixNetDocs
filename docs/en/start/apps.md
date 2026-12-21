@@ -42,11 +42,12 @@ The first visit downloads the xite from other peers, which can take a moment. Af
 | [xID](#xid) | Name and identity manager | none | Uses your wallet |
 | [DeFlix](#deflix) | Peer-to-peer video library | `deflix.epix` | Yes, to like or comment |
 | [Epix Explorer](#epix-explorer) | Block explorer for Epix Chain | none | No |
+| [Linux](#linux) | Interactive EVX terminal | `linux.epix` | No |
 | [Epix Mesh Chat](#epix-mesh-chat) | Chat that works without Internet | none | No |
 
 The Name column shows the `.epix` name each xite declares in its `content.json`. A xite listed with none is opened by its `epix1` address.
 
-Reading never requires an identity. See [xID names and identity](xid.md) for how to get one.
+Most public pages open without signing in. See [xID names and identity](xid.md) for how to get an identity. A featured tile is a shortcut. Open the Xite to download its files. The available tiles depend on the [app build](dashboard.md#open-the-dashboard).
 
 ## Dashboard
 
@@ -80,7 +81,9 @@ For developers, Talk is a good reference for [user content](../build/user-conten
 
 ![Epix Mail](../img/screenshots/app-mail.png)
 
-Epix Mail is private mail between xID names, with group conversations, a conversation list, a thread view with inline reply, and Inbox, Starred, Archived, Junk and Sent folders. It is a client for the node's *channels*: your node encrypts, decrypts, indexes and searches the messages, and the xite only displays them. Sealed messages travel through a shared pool hosted on the [xID](#xid) xite, which is designed so that the pool does not show who is writing to whom.
+Epix Mail supports private conversations between xID names, groups, inline replies and message folders. It is an optional client. **Private channels** are on by default, so other eligible Xites can offer messaging even if you never install Mail.
+
+Each channel Xite hosts its own pool of sealed messages. The [xID directory](#xid) supplies public key bundles. The node handles encryption, decryption, indexing and search. See [sender verification](privacy.md#private-channels) for the lookup privacy setting.
 
 Message content is readable in the mail interface and inside the node while it is processed, and the node keeps a local decrypted index. Use a node you trust, and remember that a recipient can always copy what they receive. Mail does not guarantee anonymity or delivery.
 
@@ -151,7 +154,7 @@ Delisting affects what the directory shows. It does not remove a xite from the n
 
 The xID xite is where you register and manage `.epix` names on Epix Chain. It shows availability and the registration fee as you type, lists the names your wallet owns, and lets you set a primary name, transfer a name, edit the avatar and bio of a profile, configure the records attached to a name, and link EpixNet identity addresses to it. It also provides forward and reverse lookups. Registration fees are set by the chain according to name length, and according to the xite's documentation they are burned and names do not expire. All changes are chain transactions that you approve in your wallet.
 
-This xite has a second role. It is the *channel hub*: every linked identity publishes its channel key bundle here, and the shared message pool used by Epix Mail lives here. Your node adds it automatically when channels are enabled.
+The xID Xite also hosts the public key directory for private channels. Your node keeps the rules and your own linked names, serves your signed bundles and fetches other names on demand. You can do this without mirroring the whole directory. Each channel's messages stay in that channel Xite's own pool.
 
 | | |
 | --- | --- |
@@ -187,6 +190,12 @@ Epix Explorer is a block explorer and web wallet for Epix Chain packaged as a xi
 | Name | none |
 | Source | [EpixZone/epix.explorer](https://github.com/EpixZone/epix.explorer) |
 
+## Linux
+
+Open `linux.epix` on a node with [interactive EVX](../build/evx.md#interactive-sessions). Choose **Temporary** to start without saved data or **Persistent** to restore the last committed snapshot. Tap **Boot Linux**, check the requested destinations and storage, then choose **Allow once**.
+
+On a phone, keep the app visible. A five-minute session can finish earlier if the guest runs out of fuel or active time. Run `poweroff` and wait for shutdown before leaving a persistent session. Only the committed snapshot survives. Other Xites can use these same EVX features.
+
 ## Epix Mesh Chat
 
 ![Epix Mesh Chat](../img/screenshots/app-meshchat.png)
@@ -194,6 +203,8 @@ Epix Explorer is a block explorer and web wallet for Epix Chain packaged as a xi
 Epix Mesh Chat offers public rooms and encrypted private groups between connected EpixNet peers, and it is built to work without Internet access. Instead of an xID it uses a *local profile*: a signing identity your node creates for this one xite after you approve a permission prompt. An xID can be linked later, but it is optional. All assets are bundled, so the xite loads nothing from outside.
 
 Keep its limits in mind. Private groups hold at most eight members and membership is fixed. The encryption does not provide forward secrecy. History is bounded: each author keeps up to 128 public and 32 private messages, and older ones are pruned. Public metadata includes the sender, time and ciphertext size.
+
+Before leaving coverage, open the same signed chat Xite on both devices. Approve the local profile, then follow [Nearby phones](privacy.md#nearby-phones). Send a short message in each direction and check the other phone. A local copy of a message alone does not confirm delivery.
 
 Each chat community is its own xite with its own address, and everyone in a group must use the same one. The repository explains how to create a separate chat xite for your community.
 
@@ -232,6 +243,6 @@ These smaller xites are useful mainly as examples of [Epix Chain integration](..
 
 Several of these xites are meant to be copied.
 
-- **Clone one.** Talk, Blog and Wiki are marked cloneable. A clone is a new xite with a new address and a key that you hold. See [Sign and publish](../build/publishing.md).
+- **Clone one.** Talk, Blog and Wiki are marked cloneable. A clone gets a new 63-character address and uses your own hybrid signing keys. See [Sign and publish](../build/publishing.md).
 - **Start from the template.** The Dashboard's **Create new xite** button gives you a minimal xite to edit. The [quick start](../build/quickstart.md) walks through it.
 - **Read the source.** All of the repositories above are public. Most of the xites are plain JavaScript with no build step, so the code you read is the code that runs.

@@ -153,7 +153,7 @@ epixFrame.on("request", function (cmd, message) {
 });
 ```
 
-Other commands push their own messages once you use them, such as `channelEvent` after `channelSubscribe` ([Messaging commands](messaging.md)) and `logLineAdd` after `consoleLogStream` ([Admin commands](admin.md)). The wrapper forwards any pushed message it does not handle itself to your page.
+Other commands push their own messages once you use them, such as `channelEvent` automatically for an authorized channel ([Messaging commands](messaging.md#the-channelevent-event)) and `logLineAdd` after `consoleLogStream` ([Admin commands](admin.md)). The wrapper forwards any pushed message it does not handle itself to your page.
 
 Some pushed messages are consumed by the wrapper and never reach the page: node notifications, progress toasts, confirmation and prompt dialogs raised by the node, and redirects. The node accepts an answer to one of its dialogs only from the wrapper, so a page cannot confirm a dialog on the visitor's behalf.
 
@@ -166,7 +166,7 @@ A xite starts with no permissions. What a command needs is stated on its **Permi
 | none | Any page can call it. Node commands act on the page's own xite. |
 | none, with a condition | No permission to request, but something must be true: the visitor confirms a dialog, an xID identity is selected, or the node holds the xite's key. |
 | `ADMIN` | Node administration. Refused with `You don't have permission to run <command>` unless the visitor granted the xite `ADMIN`. The Dashboard is the xite that normally holds it. |
-| `Merger:<type>`, `CHANNELS`, `Channels:<app>`, `LOCAL_PROFILE` | A specific permission the visitor grants to the xite. |
+| `Merger:<type>`, `PRIVATE_CHANNELS`, `LOCAL_PROFILE` | A specific permission the visitor grants to the xite. |
 | wrapper only | Sent by the wrapper itself after the visitor acted in a wrapper dialog (or by the node operator's local admin socket). A page cannot run it, with or without `ADMIN`. |
 
 How a xite gets a permission:
@@ -205,11 +205,17 @@ Use the names exactly as written in this reference.
 
     `siteInfo`, `serverInfo`, updating, cloning, signing, publishing, and the events the node pushes.
 
+-   :material-console:{ .lg .middle } **[EVX commands](evx.md)**
+
+    ---
+
+    Start, exchange data with and reconnect to an interactive program. Inspect usage and source verification.
+
 -   :material-file-outline:{ .lg .middle } **[File commands](files.md)**
 
     ---
 
-    Reading, writing and listing files, optional files and big files.
+    Reading, writing and listing files, selective user sync, optional files and big files.
 
 -   :material-database-outline:{ .lg .middle } **[Database commands](database.md)**
 
@@ -245,7 +251,7 @@ Use the names exactly as written in this reference.
 
 ## Command index
 
-Every command, in alphabetical order. The **Permission** column is a summary; the linked entry has the exact rule.
+Look up a command by name and follow its link for the full access rules. The permission column summarizes ordinary page access.
 
 | Label | Meaning |
 | --- | --- |
@@ -266,33 +272,40 @@ Every command, in alphabetical order. The **Permission** column is a summary; th
 | `as` | Run a command in the context of another xite. | None for the bound xite | [Admin](admin.md#as) |
 | `avatarCacheGet` | Read the node's avatar thumbnail cache. | Wrapper only | [Admin](admin.md#avatarcacheget) |
 | `avatarCachePut` | Store a processed avatar thumbnail. | Wrapper only | [Admin](admin.md#avatarcacheput) |
-| `badCert` | Mark a certificate signature as bad. | None | [Identity](identity.md#badcert) |
+| `badCert` | Mark a certificate signature as bad. | `ADMIN` | [Identity](identity.md#badcert) |
 | `bigfileUploadInit` | Start a big file upload and get the upload URL. | None (owner or valid signer) | [Files](files.md#bigfileuploadinit) |
 | `certAdd` | Deprecated; always returns an error. | None | [Identity](identity.md#certadd) |
 | `certList` | Legacy: list identities as certificate rows. | `ADMIN` | [Admin](admin.md#certlist) |
 | `certSelect` | Legacy entry point to the identity picker. | None | [Identity](identity.md#certselect) |
 | `certSet` | Legacy: browse anonymously or inherit the default identity. | `ADMIN` | [Admin](admin.md#certset) |
 | `certXid` | Run the xID identity picker or select a named identity. | None | [Identity](identity.md#certxid) |
-| `channelContacts` | List the peers the identity has threads with. | `CHANNELS` or `Channels:<app>` | [Messaging](messaging.md#channelcontacts) |
-| `channelConversation` | Read the messages of one conversation. | `CHANNELS` or `Channels:<app>` | [Messaging](messaging.md#channelconversation) |
-| `channelDeleteLocal` | Delete a conversation from this node only. | `CHANNELS` or `Channels:<app>` | [Messaging](messaging.md#channeldeletelocal) |
+| `channelContacts` | List the peers the identity has threads with. | `PRIVATE_CHANNELS` | [Messaging](messaging.md#channelcontacts) |
+| `channelConversation` | Read the messages of one conversation. | `PRIVATE_CHANNELS` | [Messaging](messaging.md#channelconversation) |
+| `channelDeleteLocal` | Delete a conversation from this node only. | `PRIVATE_CHANNELS` | [Messaging](messaging.md#channeldeletelocal) |
+| `channelIdentityRetire` | Retire this device from key publication. | Epix Mail or `ADMIN` | [Messaging](messaging.md#channelidentityretire) |
 | `channelIdentitySetEnabled` | Turn channels on or off for an identity. | `ADMIN` | [Messaging](messaging.md#channelidentitysetenabled) |
-| `channelIdentitySetup` | Run the channel setup job for an identity. | `CHANNELS` or `Channels:<app>` | [Messaging](messaging.md#channelidentitysetup) |
-| `channelIdentityStatus` | Read the channel status of the identity in scope. | `CHANNELS` or `Channels:<app>` | [Messaging](messaging.md#channelidentitystatus) |
+| `channelIdentitySetup` | Queue identity setup. | Epix Mail or `ADMIN` | [Messaging](messaging.md#channelidentitysetup) |
+| `channelIdentityStatus` | Read identity setup status. | Epix Mail or `ADMIN` | [Messaging](messaging.md#channelidentitystatus) |
+| `channelIdentityUseThisComputer` | Resume key publication here after a device conflict. | Epix Mail or `ADMIN` | [Messaging](messaging.md#channelidentityusethiscomputer) |
 | `channelJoin` | Subscribe the connection to pushed event channels. | None | [Xite](xite.md#channeljoin) |
 | `channelJoinAllsite` | Subscribe to event channels for every xite. | `ADMIN` | [Admin](admin.md#channeljoinallsite) |
-| `channelKeyBundlePublish` | Build and publish the identity's channel key bundle. | `CHANNELS` or `Channels:<app>` | [Messaging](messaging.md#channelkeybundlepublish) |
-| `channelKeyLookup` | Check whether xIDs have a usable published key bundle. | `CHANNELS` or `Channels:<app>` | [Messaging](messaging.md#channelkeylookup) |
-| `channelMarkRead` | Mark a conversation read or unread. | `CHANNELS` or `Channels:<app>` | [Messaging](messaging.md#channelmarkread) |
-| `channelMigrateLegacy` | Import pre-channel Epix Mail messages. | `CHANNELS` or `Channels:<app>` | [Messaging](messaging.md#channelmigratelegacy) |
-| `channelRlnStatus` | Read the anonymous rate-limit status. | `CHANNELS` or `Channels:<app>` | [Messaging](messaging.md#channelrlnstatus) |
-| `channelSearch` | Search the identity's private message index. | `CHANNELS` or `Channels:<app>` | [Messaging](messaging.md#channelsearch) |
-| `channelSend` | Seal and queue a private message. | `CHANNELS` or `Channels:<app>` | [Messaging](messaging.md#channelsend) |
-| `channelSent` | List the identity's own sent messages. | `CHANNELS` or `Channels:<app>` | [Messaging](messaging.md#channelsent) |
-| `channelSessionInfo` | Read the channel session state for the calling xite. | `CHANNELS` or `Channels:<app>` | [Messaging](messaging.md#channelsessioninfo) |
-| `channelSetConvState` | Star or archive a conversation. | `CHANNELS` or `Channels:<app>` | [Messaging](messaging.md#channelsetconvstate) |
-| `channelSubscribe` | Receive `channelEvent` pushes for the acting identity. | `CHANNELS` or `Channels:<app>` | [Messaging](messaging.md#channelsubscribe) |
-| `channelThreads` | List conversation threads. | `CHANNELS` or `Channels:<app>` | [Messaging](messaging.md#channelthreads) |
+| `channelKeyBundlePublish` | Queue key bundle setup for an identity. | Epix Mail or `ADMIN` | [Messaging](messaging.md#channelkeybundlepublish) |
+| `channelKeyLookup` | Check whether xIDs have a usable published key bundle. | `PRIVATE_CHANNELS` | [Messaging](messaging.md#channelkeylookup) |
+| `channelMarkRead` | Mark a conversation read or unread. | `PRIVATE_CHANNELS` | [Messaging](messaging.md#channelmarkread) |
+| `channelOutbox` | List outgoing messages and delivery state. | `PRIVATE_CHANNELS` | [Messaging](messaging.md#channeloutbox) |
+| `channelRlnStatus` | Read the anonymous rate-limit status. | `PRIVATE_CHANNELS` | [Messaging](messaging.md#channelrlnstatus) |
+| `channelSearch` | Search the identity's private message index. | `PRIVATE_CHANNELS` | [Messaging](messaging.md#channelsearch) |
+| `channelSend` | Seal and queue a private message. | `PRIVATE_CHANNELS` | [Messaging](messaging.md#channelsend) |
+| `channelSendAgain` | Retry an outgoing message. | `PRIVATE_CHANNELS` | [Messaging](messaging.md#channelsendagain) |
+| `channelSent` | List the identity's own sent messages. | `PRIVATE_CHANNELS` | [Messaging](messaging.md#channelsent) |
+| `channelSessionInfo` | Read the channel session state for the calling xite. | `PRIVATE_CHANNELS` | [Messaging](messaging.md#channelsessioninfo) |
+| `channelSetConvState` | Star or archive a conversation. | `PRIVATE_CHANNELS` | [Messaging](messaging.md#channelsetconvstate) |
+| `channelSetRetention` | Choose how long to keep the public channel pool. | Epix Mail or `ADMIN` | [Messaging](messaging.md#channelsetretention) |
+| `channelThreads` | List conversation threads. | `PRIVATE_CHANNELS` | [Messaging](messaging.md#channelthreads) |
+| `channelUnclaimed` | Count unclaimed conversations from earlier versions. | `ADMIN` | [Messaging](messaging.md#channelunclaimed) |
+| `channelUnclaimedDelete` | Delete unclaimed conversations. | `ADMIN` | [Messaging](messaging.md#channelunclaimeddelete) |
+| `channelVerifySender` | Approve verification of a pending sender. | Operator only | [Messaging](messaging.md#channelverifysender) |
+| `channelWaitingCancel` | Cancel a message waiting for a key bundle. | `PRIVATE_CHANNELS` | [Messaging](messaging.md#channelwaitingcancel) |
 | `chartDbQuery` | Query the node's network statistics database. | `ADMIN` | [Admin](admin.md#chartdbquery) |
 | `chartGetPeerLocations` | Geolocated peer positions for the world map. | `ADMIN` | [Admin](admin.md#chartgetpeerlocations) |
 | `configList` | List the editable node configuration keys. | `ADMIN` | [Admin](admin.md#configlist) |
@@ -311,17 +324,27 @@ Every command, in alphabetical order. The **Permission** column is a summary; th
 | `ecdsaVerify` | Verify a signature against an address. | None | [Identity](identity.md#ecdsaverify) |
 | `eciesDecrypt` | Decrypt ECIES ciphertext with the user's per-xite key. | None | [Identity](identity.md#eciesdecrypt) |
 | `eciesEncrypt` | Encrypt text to a public key (ECIES). | None | [Identity](identity.md#eciesencrypt) |
+| `evxActivity` | Read active, queued, scheduled and recent runs. | Wrapper or operator | [EVX](evx.md#evxactivity) |
+| `evxCheckBuild` | Check the output of the local compiler. | Wrapper only | [EVX](evx.md#evxcheckbuild) |
+| `evxCompile` | Build draft AssemblyScript locally. | Local wrapper | [EVX](evx.md#evxcompile) |
 | `evxGrant` | Record EVX consent or mint a run-once token. | Wrapper only | [Admin](admin.md#evxgrant) |
 | `evxInspect` | Read the xite's EVX declaration and grant state without running anything. | None | [Xite](xite.md#evxinspect) |
 | `evxJobPause` | Pause an EVX scheduled job. | Wrapper only | [Admin](admin.md#evxjobpause) |
 | `evxJobResume` | Resume an EVX scheduled job. | Wrapper only | [Admin](admin.md#evxjobresume) |
 | `evxRecoverWorkspace` | Reconcile interrupted EVX workspace writes. | Wrapper only | [Admin](admin.md#evxrecoverworkspace) |
 | `evxRequest` | Ask the user to enable EVX programs for the xite, or to run one once. | None (user confirms) | [Wrapper](wrapper.md#evxrequest) |
+| `evxRequestRevoke` | Ask to remove this xite’s EVX grant. | None (user confirms) | [EVX](evx.md#evxrequestrevoke) |
+| `evxResumeTerminal` | Reattach to a running text session. | Wrapper ticket or confirmation | [EVX](evx.md#evxresumeterminal) |
 | `evxRevoke` | Disable a xite's EVX grant. | Wrapper only | [Admin](admin.md#evxrevoke) |
 | `evxRunJob` | Run an EVX job's current occurrence now. | Wrapper only | [Admin](admin.md#evxrunjob) |
 | `evxRunOnce` | Run one EVX program now. | Wrapper only | [Admin](admin.md#evxrunonce) |
 | `evxSetLimits` | Adjust the limits of an EVX grant. | Wrapper only | [Admin](admin.md#evxsetlimits) |
+| `evxSetSourcePolicy` | Require source verification for future runs. | Wrapper or operator | [EVX](evx.md#evxsetsourcepolicy) |
+| `evxSource` | Read signed program source and build inputs. | Local wrapper | [EVX](evx.md#evxsource) |
 | `evxStatus` | Read the xite's EVX grant, recent runs, jobs and scheduler state. | None | [Xite](xite.md#evxstatus) |
+| `evxTerminal` | Exchange session data or stop the program. | Active session | [EVX](evx.md#evxterminal) |
+| `evxVerify` | Rebuild and compare a signed EVX entry. | Local wrapper | [EVX](evx.md#evxverify) |
+| `evxWorkspaceUsage` | Inspect local workspace usage and quota. | Wrapper or operator | [EVX](evx.md#evxworkspaceusage) |
 | `feedFollow` | Save the xite's newsfeed queries. | None | [Merger and feeds](merger.md#feedfollow) |
 | `feedGalleryRollup` | Read comment and reaction counts for many items at once. | None | [Merger and feeds](merger.md#feedgalleryrollup) |
 | `feedItemQuery` | Read the records and reaction counts attached to a feed target. | None | [Merger and feeds](merger.md#feeditemquery) |
@@ -341,12 +364,18 @@ Every command, in alphabetical order. The **Permission** column is a summary; th
 | `FilterIncludeList` | Compatibility stub; always returns an empty array. | None | [Identity](identity.md#filterincludelist) |
 | `filterIncludeList` | Alias of `FilterIncludeList`. | None | [Identity](identity.md#filterincludelist) |
 | `getTrackers` | List the trackers the node announces to. | None | [Xite](xite.md#gettrackers) |
+| `hybridDecrypt` | Open a message for the selected identity. | None (identity needed) | [Identity](identity.md#hybriddecrypt) |
+| `hybridEncrypt` | Check a recipient credential and encrypt a message. | None | [Identity](identity.md#hybridencrypt) |
+| `hybridRecipient` | Create a signed credential for receiving encrypted data. | None (identity needed) | [Identity](identity.md#hybridrecipient) |
+| `hybridSign` | Sign an identity challenge. | None (user confirms) | [Identity](identity.md#hybridsign) |
+| `hybridVerify` | Verify a proof against a trusted fingerprint. | None | [Identity](identity.md#hybridverify) |
 | `identityDiscover` | Find xID names the chain links to the user's addresses. | `ADMIN` | [Identity](identity.md#identitydiscover) |
-| `identityRlnCommitment` | The anonymous mail membership (RLN commitment) of an identity this node holds. | xID manager, Epix Mail, `ADMIN` or `CHANNELS` | [Identity](identity.md#identityrlncommitment) |
 | `identityLinkComplete` | Record an identity once the chain shows it linked. | None | [Identity](identity.md#identitylinkcomplete) |
+| `identityLinkProof` | Create a proof for linking a held identity. | xID manager or `ADMIN` | [Identity](identity.md#identitylinkproof) |
 | `identityLinkStart` | Begin linking a new identity address to an xID name. | None | [Identity](identity.md#identitylinkstart) |
 | `identityList` | This xite's identity and selection (every identity for trusted xites). | None | [Identity](identity.md#identitylist) |
 | `identityRemove` | Forget a linked identity. | `ADMIN` | [Admin](admin.md#identityremove) |
+| `identityRlnCommitment` | The anonymous mail membership (RLN commitment) of an identity this node holds. | xID manager, Epix Mail, `ADMIN` | [Identity](identity.md#identityrlncommitment) |
 | `identitySelect` | Choose the identity the xite acts as. | None | [Identity](identity.md#identityselect) |
 | `identitySetDefault` | Set the node-wide default identity. | `ADMIN` | [Admin](admin.md#identitysetdefault) |
 | `innerLoaded` | Legacy name of `wrapperInnerLoaded`. | None | [Wrapper](wrapper.md#innerloaded) |
@@ -354,7 +383,7 @@ Every command, in alphabetical order. The **Permission** column is a summary; th
 | `innerReady` | Handshake that tells the wrapper the page's frame library is listening. | None | [Wrapper](wrapper.md#innerready) |
 | `localProfileCreate` | Create or update the local profile. | `LOCAL_PROFILE` | [Messaging](messaging.md#localprofilecreate) |
 | `localProfileGroupCreate` | Create a private group. | `LOCAL_PROFILE` | [Messaging](messaging.md#localprofilegroupcreate) |
-| `localProfileInfo` | Read the state of the xite's local profile. | `LOCAL_PROFILE` | [Messaging](messaging.md#localprofileinfo) |
+| `localProfileInfo` | Check profile availability, limits and grant status. | None for grant status | [Messaging](messaging.md#localprofileinfo) |
 | `localProfileLinkXid` | Link the local profile to the selected xID identity. | `LOCAL_PROFILE` | [Messaging](messaging.md#localprofilelinkxid) |
 | `localProfileList` | List verified profiles, messages and groups. | `LOCAL_PROFILE` | [Messaging](messaging.md#localprofilelist) |
 | `localProfileOpen` | Decrypt and verify one sealed envelope. | `LOCAL_PROFILE` | [Messaging](messaging.md#localprofileopen) |
@@ -364,6 +393,8 @@ Every command, in alphabetical order. The **Permission** column is a summary; th
 | `mergerSiteAdd` | Add xites to the node and merge them into this merger. | `Merger:<type>` | [Merger and feeds](merger.md#mergersiteadd) |
 | `mergerSiteDelete` | Remove merged xites of the merger's own types from the node. | `Merger:<type>` | [Merger and feeds](merger.md#mergersitedelete) |
 | `mergerSiteList` | List the xites merged into this merger xite. | `Merger:<type>` | [Merger and feeds](merger.md#mergersitelist) |
+| `mobileNotificationSet` | Manage mobile alerts for the bound xite. | Local wrapper, user confirms enablement | [Xite](xite.md#mobilenotificationset) |
+| `mobileNotificationStatus` | Read mobile alert consent and sync interval. | Local wrapper | [Xite](xite.md#mobilenotificationstatus) |
 | `muteAdd` | Add an author to the node-wide mute list. | None (user confirms, unless `ADMIN`) | [Identity](identity.md#muteadd) |
 | `muteList` | Read the node-wide list of muted authors. | `ADMIN` | [Admin](admin.md#mutelist) |
 | `muteRemove` | Remove an author from the node-wide mute list. | None (user confirms, unless `ADMIN`) | [Identity](identity.md#muteremove) |
@@ -399,6 +430,7 @@ Every command, in alphabetical order. The **Permission** column is a summary; th
 | `pluginConfigSet` | Enable or disable a plugin. | `ADMIN` | [Admin](admin.md#pluginconfigset) |
 | `pluginList` | List plugins and their state. | `ADMIN` | [Admin](admin.md#pluginlist) |
 | `recordSign` | Sign one merge-file record with the user's identity key. | None (identity needed) | [Identity](identity.md#recordsign) |
+| `recordSigningKey` | Get a public signing credential for a hub and identity. | None (identity needed) | [Identity](identity.md#recordsigningkey) |
 | `resolveStatus` | Progress of an on-demand `.epix` name lookup. | None | [Xite](xite.md#resolvestatus) |
 | `response` | Reply frame; from a page it only answers the wrapper's `ping` probe. | None | [Wrapper](wrapper.md#response) |
 | `serverErrors` | Read recent node log lines. | `ADMIN` | [Admin](admin.md#servererrors) |
@@ -408,7 +440,7 @@ Every command, in alphabetical order. The **Permission** column is a summary; th
 | `serverShowdirectory` | Open a data folder in the system file manager. | `ADMIN` | [Admin](admin.md#servershowdirectory) |
 | `serverShutdown` | Stop or restart the node. | `ADMIN` | [Admin](admin.md#servershutdown) |
 | `serverUpdate` | Explains that the node updates through its installer. | `ADMIN` | [Admin](admin.md#serverupdate) |
-| `sidebarGetHtmlTag` | Render the sidebar panel for the bound xite. | `ADMIN` | [Admin](admin.md#sidebargethtmltag) |
+| `sidebarGetHtmlTag` | Render the sidebar panel for the bound xite. | Wrapper or operator | [Admin](admin.md#sidebargethtmltag) |
 | `sidebarGetPeers` | Peer positions for the sidebar globe. | `ADMIN` | [Admin](admin.md#sidebargetpeers) |
 | `siteAdd` | Start serving and downloading a xite by address. | `ADMIN` | [Admin](admin.md#siteadd) |
 | `siteBadFiles` | List files that are still missing or failed to download. | None | [Xite](xite.md#sitebadfiles) |
@@ -436,7 +468,8 @@ Every command, in alphabetical order. The **Permission** column is a summary; th
 | `siteSetOwned` | Claim or relinquish ownership of the bound xite. | `ADMIN` | [Admin](admin.md#sitesetowned) |
 | `siteSetSettingsValue` | Set a whitelisted per-xite setting. | `ADMIN` | [Admin](admin.md#sitesetsettingsvalue) |
 | `siteSign` | Sign the `content.json` that governs a path. | None (signing key needed) | [Xite](xite.md#sitesign) |
-| `siteSignMessage` | Sign a message with the xite's own key. | `ADMIN` | [Admin](admin.md#sitesignmessage) |
+| `siteSignHybridMessage` | Prove control of both publisher keys. | `ADMIN`, bound local session | [Admin](admin.md#sitesignhybridmessage) |
+| `siteSignMessage` | Sign a classical challenge for a legacy address. | `ADMIN` | [Admin](admin.md#sitesignmessage) |
 | `siteUnfavourite` | Clear a xite's favourite mark. | `ADMIN` | [Admin](admin.md#siteunfavourite) |
 | `siteUpdate` | Start a background check for a newer version of a xite. | None for the page's own xite, `ADMIN` for any other | [Xite](xite.md#siteupdate) |
 | `userGetGlobalSettings` | Read the user's node-wide UI settings. | None | [Identity](identity.md#usergetglobalsettings) |
@@ -450,6 +483,7 @@ Every command, in alphabetical order. The **Permission** column is a summary; th
 | `userSetSettings` | Store the xite's private per-user settings. | None | [Identity](identity.md#usersetsettings) |
 | `userSetSitePrivatekey` | Save a private key as the xite's signing key. | `ADMIN` | [Admin](admin.md#usersetsiteprivatekey) |
 | `userShowMasterSeed` | Reveal the active user's master seed (Multiuser plugin). | `ADMIN` | [Admin](admin.md#usershowmasterseed) |
+| `userSync` | Fetch selected user directories on demand. | Bound xite with selective sync | [Files](files.md#usersync) |
 | `vrfDeriveRandom` | Derive deterministic values from a beacon and a seed. | None | [Identity and crypto](identity.md#vrfderiverandom) |
 | `vrfGetBeacon` | Read the chain randomness beacon at a block height. | None | [Identity and crypto](identity.md#vrfgetbeacon) |
 | `vrfInvalidateCache` | Compatibility no-op; returns `"ok"`. | None | [Identity and crypto](identity.md#vrfinvalidatecache) |

@@ -8,7 +8,7 @@ This page explains what a xite is made of and what happens between a visitor typ
 
 ## Files in a xite
 
-A xite is a folder of static files. On your node it lives at `<data folder>/data/<address>/`, where `<address>` is the xite's `epix1...` address. A typical layout looks like this:
+A xite is a folder of static files. On your node it lives at `<data folder>/data/<address>/`, where `<address>` is the xite's `epix1...` address. Preserve the full address in links and storage. New xites use 63 characters and older xites use 43. A typical layout looks like this:
 
 ```text
 <address>/
@@ -211,7 +211,7 @@ onRequest(cmd, message) {
 }
 ```
 
-Useful `siteInfo` fields include `address`, `peers`, `content` (the root `content.json` with `files`, `files_optional` and `includes` reduced to counts and the signatures removed), `settings` (per-node settings such as `own` and `permissions`), `cert_user_id` and `auth_address` (the visitor's identity on this xite, or `null`), and `privatekey` (a boolean: whether this node holds the owner key). The full list is in [Xite and server commands](../api/xite.md).
+Useful `siteInfo` fields include `address`, `peers`, `content` (the root `content.json` with `files`, `files_optional` and `includes` reduced to counts and the signatures removed), `settings` (per-node settings such as `own` and `permissions`), `cert_user_id` and `auth_address` (the visitor's identity on this xite, or `null`), and `privatekey` (a boolean: whether this node has the secp256k1 owner key saved). The full list is in [Xite and server commands](../api/xite.md).
 
 ## Navigation and history
 
@@ -232,7 +232,7 @@ On first load, read `location.search` in your page: the wrapper forwards its que
 
 | Kind of state | Where to keep it | Shared with other visitors |
 | --- | --- | --- |
-| Published content | Files in the xite, signed by the owner. | Yes, after signing and publishing. |
+| Published content | Files covered by the root or [authorized child manifests](signing-access.md). | Yes, after signing and publishing. |
 | Per-user content | Files under that user's directory, signed by the user. See [User content](user-content.md). | Yes. |
 | Queryable data | JSON files loaded into the database by `dbschema.json`. See [Database](database.md). | Yes (it is derived from the files). |
 | Large or optional media | Optional files. See [Files](files.md). | Yes, on demand. |

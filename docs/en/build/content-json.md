@@ -8,7 +8,7 @@ description: Field-by-field reference for content.json, the signed manifest of e
 
 ## How the file is used
 
-- The **root** `content.json` sits at the top of the xite folder. Its signature must come from the xite's own address, so a valid root manifest proves that the owner published exactly this set of files.
+- The **root** `content.json` sits at the top of the xite folder. Its signatures must satisfy the xite's [publisher](#epix_publisher) and [root signer](#delegated-signers-on-the-root) rules.
 - A directory can hold its **own** `content.json`. That directory is then a separately signed unit: its files are listed in its manifest, not in the root. The root (or another parent) decides who may sign it through [`includes`](#includes) or [`user_contents`](#user_contents).
 - Nodes exchange manifests first and files second. A node accepts a manifest only when its signature and rules verify and its `modified` time is newer than the copy it already has. It then fetches any file whose hash changed.
 
@@ -16,23 +16,24 @@ A valid signature proves authorship. It does not make the content safe or lawful
 
 ## Who writes what
 
-Fields fall into three groups. Knowing which is which prevents most mistakes.
+Use the publishing controls to manage signing policy. Edit descriptive fields in your working copy.
 
 | Group | Fields | Rule |
 | --- | --- | --- |
-| You write | `title`, `description`, `domain`, `favicon`, `background-color` and its theme variants, `viewport`, `ignore`, `optional`, `shard`, `includes`, `postmessage_nonce_security`, `cloneable`, `merged_type`, `order_policy`, `distribution`, `feeds`, `pool`, `evx`, `settings` | Edit freely, then sign. The signer keeps your values. |
-| The signer writes | `address`, `inner_path`, `modified`, `files`, `files_optional`, `signs`, `signs_required`, `epixnet_version`, `edx`, `bundles`, `files_merkle_root`, `files_shard`, `edx_salt` | Rebuilt or stamped on every sign. Hand edits are overwritten or break the signature. |
+| You write | `title`, `description`, `domain`, `favicon`, `background-color` and its theme variants, `viewport`, `ignore`, `optional`, `shard`, `includes`, `postmessage_nonce_security`, `cloneable`, `merged_type`, `order_policy`, `distribution`, `user_sync`, `feeds`, `channel`, `pool`, `evx`, `settings` | Edit freely, then sign. The signer keeps your values. |
+| The signer writes | `address`, `inner_path`, `modified`, `files`, `files_optional`, `signs`, `epixnet_version`, `edx`, `bundles`, `files_merkle_root`, `files_shard`, `edx_salt` | Rebuilt or stamped on every sign. Hand edits are overwritten or break the signature. |
+| Publishing controls | `epix_publisher`, `signers`, `signs_required`, `signers_sign`, `epix_signer_policy` and directory grants | Use the [signing panel](signing-access.md) to update signed authorizations. |
 | Written once at creation | `address_index`, `cloned_from`, `clone_root` | Leave as they are. |
 
 Because unknown fields are part of the signed payload and are otherwise ignored, you may add your own fields. Official xites use a `settings` object for this.
 
 ## Annotated example
 
-A trimmed root manifest for a forum xite with user content:
+This example shows a native forum xite with user content. The public keys, addresses, signatures and hashes are abbreviated. Let the node generate these values.
 
 ```json title="content.json"
 {
- "address": "epix1examplexiteaddress0000000000000000000000",
+ "address": "epix1…native",
  "address_index": 33769021,
  "background-color": "#F5F5F5",
  "background-color-dark": "#2e2b32",
@@ -50,7 +51,11 @@ A trimmed root manifest for a forum xite with user content:
  },
  "domain": "forum.epix",
  "edx": 1,
- "epixnet_version": "0.6.8",
+ "epix_publisher": {
+  "ml_dsa_65": "…",
+  "secp256k1": "…",
+  "v": 2
+ },
  "favicon": "img/favicon.ico",
  "files": {
   "index.html": {
@@ -86,7 +91,7 @@ A trimmed root manifest for a forum xite with user content:
  "postmessage_nonce_security": true,
  "shard": "",
  "signs": {
-  "epix1examplexiteaddress0000000000000000000000": "G1qY...tL8="
+  "epix1…native": "hybrid-v1:…:…"
  },
  "signs_required": 1,
  "title": "Example Forum",
@@ -94,7 +99,7 @@ A trimmed root manifest for a forum xite with user content:
 }
 ```
 
-The address is a placeholder, and hashes and signatures are shortened. The node writes the file with sorted keys and one-space indentation, so diffs between versions stay small.
+The node writes the file with sorted keys and one-space indentation, so diffs between versions stay small.
 
 ## Descriptive fields
 
@@ -163,7 +168,7 @@ Regardless of the patterns, the signer never lists:
 
 ### address
 
-The xite's `epix1...` address. A manifest whose `address` differs from the xite it was fetched for is rejected.
+The complete `epix1…` address, including its checksum. Accept both the 63-character native form and the 43-character legacy form. Preserve the whole value in links, database columns and validation code. A manifest whose `address` differs from the xite it was fetched for is rejected.
 
 ### inner_path
 
@@ -192,11 +197,26 @@ Same shape as `files`, for files matched by `optional`. An entry whose file is m
 
 ### signs
 
-A map from signer address to signature. The signed text is the manifest without `signs`, serialized with sorted keys. For the root manifest the signer is the xite address. An old-style single `sign` field is not accepted.
+A map of approvals over the canonical manifest with `signs` removed. For a hybrid root, `signs[<full xite address>]` holds `hybrid-v1:<classical signature>:<ML-DSA signature>`. The two signatures cover the same content, including the address, path and publisher policy. The envelope version and publisher version are independent. An old single `sign` field does not replace this map.
 
 ### signs_required
 
-Set to `1` when missing. One valid signature from an authorized signer is always sufficient; larger values are not enforced.
+The root threshold defaults to one. It must be a positive integer no greater than the number of eligible signers. If the compatibility field `signers_required` is also present, the two values must agree. Both signatures of a hybrid owner count as one mandatory approval. See [Delegated signers on the root](#delegated-signers-on-the-root).
+
+### epix_publisher
+
+| Xite address | Root policy | How the reader verifies the keys |
+| --- | --- | --- |
+| 63 characters, Bech32m | Required `v: 2`, `secp256k1` and `ml_dsa_65` | Both public keys must match the requested address, starting with the first root. |
+| 43 characters, Bech32 | Optional `v: 1` and `ml_dsa_65` | On enrollment the existing address authenticates the key. Readers pin it from the accepted root for future updates. |
+
+Both public keys use standard Base64. For a native address the node hashes the following bytes in order using SHA-256, then encodes the 32-byte digest with the `epix` prefix and a Bech32m checksum.
+
+1. The ASCII string `EpixNet/Xite/secp256k1+ML-DSA-65/v2` and one zero byte.
+2. The compressed 33-byte secp256k1 public key.
+3. The 1,952-byte ML-DSA-65 public key.
+
+The root policy does not automatically change the signatures required on user certificates, [includes](#includes) or [merge records](files.md#hybrid-merge-records). The optional root field `epix_record_keys` maps record signer addresses to approved fingerprints. Review the migration and retirement rules before enabling it.
 
 ### epixnet_version
 
@@ -266,6 +286,10 @@ Declares how much of the xite a visiting node should keep.
 
 `unit` is `package` (an indivisible app or site), `file-refs` (large files fetched individually) or `feed` (a stream of records). `retention` is `complete` (download and reseed all of it) or `partial` (keep only what was viewed). The rule with the longest matching path prefix wins, then `default`. A path that no rule covers, including every path of a xite without `distribution`, is treated as `package` with `complete` retention. Completing a large xite in the background still asks the visitor first when it would exceed their size limit. See [Files](files.md) and [EDX content distribution](../internals/edx.md).
 
+### user_sync
+
+With `"user_sync": "selective"` on the signed root, nodes can request individual signed directories under `data/users/`. Keep `data/users/content.json` as a direct include. This is a separate choice from `distribution` and the rules for `files_optional`. See [Selective User Sync](user-content.md#selective-user-sync) and [userSync](../api/files.md#usersync).
+
 ### feeds, pool, evx
 
 Feature sections owned by other guides:
@@ -273,12 +297,12 @@ Feature sections owned by other guides:
 | Field | Purpose | Guide |
 | --- | --- | --- |
 | `feeds` | Feed descriptors for the node's feed and search engine. | [Feeds, notifications and search](feeds-search.md) |
-| `pool` | Declares directories that hold anonymous channel message pools. No signed file may live under a pool directory. | [Messaging](messaging.md) |
+| `channel`, `pool` | Selects a channel and declares directories that hold sealed message pools. No signed file may live under a pool directory. | [Messaging](messaging.md) |
 | `evx` | Declares sandboxed WebAssembly programs and jobs. | [EVX](evx.md) |
 
 ### settings and other custom fields
 
-The node does not interpret `settings`. Official xites use it for owner-controlled application configuration, read by the page from `siteInfo().content.settings`. Because it is in the root manifest, only the owner can change it.
+The node does not interpret `settings`. Official xites use it for owner-controlled application configuration, read by the page from `siteInfo().content.settings`. Changes follow the root manifest’s signing policy.
 
 ## includes
 
@@ -297,8 +321,10 @@ The node does not interpret `settings`. Official xites use it for owner-controll
 
 | Rule | Meaning |
 | --- | --- |
-| `signers` | Addresses, or xID names such as `alice.epix`, that may sign the child. A name resolves to the addresses linked to it on chain. The xite's own address is always a valid signer. |
-| `signers_required` | Accepted for compatibility. One valid signature is always sufficient. |
+| `signers` | Addresses, or xID names such as `alice.epix`, that may sign the child. A name resolves to the addresses linked to it on chain. An ordinary include also accepts the owner’s signing account, which is 43 characters even for a native xite. |
+| `signers_required` | Compatibility field for ordinary child rules. The root threshold belongs on the root. |
+| `hybrid_owner` | Set to `true` on a direct include to require both keys when the owner signs. Allow roughly 7 KiB of extra space for credentials and signatures. |
+| `ml_dsa_delegates` | Native xite directory grants, managed through [Directory publishing](signing-access.md#delegate-a-directory). Each public key fingerprint maps to `ml_dsa_65` and a fresh `grant` ID. |
 | `max_size` | Maximum total in bytes of the child manifest plus all files in its `files`. |
 | `max_size_optional` | Maximum total in bytes of its `files_optional`. |
 | `files_allowed` | Regular expression every path in the child's `files` must match in full. |
@@ -344,13 +370,20 @@ Use `includes` to let co-editors or automated tools publish part of a xite witho
 | `permissions` | Per-user rules, keyed by user directory name or user id. They are the starting point that matching `permission_rules` merge into, so they can raise a limit but not lower one. `false` bans the user. |
 | `archived`, `archived_before` | Retire old user content. `archived` maps a user directory name to a time and `archived_before` is one time for all users; a user manifest modified at or before that time is no longer accepted. |
 
-A user manifest also carries `cert_user_id`, `cert_auth_type` and `cert_sign`, which tie the signature to the user's identity. User manifests may not declare `includes`. The complete guide, including size limits and moderation, is [User content](user-content.md).
+A user manifest also carries `cert_user_id`, `cert_auth_type` and `cert_sign`, which tie the signature to the user's identity. User manifests may not declare `includes`. See [User content](user-content.md) for size limits and moderation. For large directories, [selective user sync](user-content.md#selective-user-sync) lets nodes fetch specific users on demand.
 
 ## Delegated signers on the root
 
-Verification supports a root `signers` list. When the list of valid signers has more than one entry, the manifest must also contain `signers_sign`, the owner's signature over that list, which proves the owner authorized the delegates.
+The root owner can authorize other signing addresses and set the number of approvals required for publication. Use [Co-signers and directory access](signing-access.md) to change these fields together.
 
-The node's own signing commands sign the root manifest only with the xite's key and do not produce `signers_sign`, so this is not a workflow the node offers today. To share publishing duties, delegate directories with [`includes`](#includes) instead. See [Working with more than one signer](publishing.md#working-with-more-than-one-signer).
+| Field | What it protects |
+| --- | --- |
+| `signers` | Distinct lowercase signing addresses. In a versioned policy the owner is implicit. A native owner's classical account cannot also be a delegate. |
+| `signers_sign` | The owner’s authorization of the threshold and list. This is separate from the signatures on the release. |
+| `epix_signer_policy` | The signed policy revision and publishing authorization. Peers reject older revisions and conflicting rules at the same revision. Native roots with co-signers require this versioned policy. |
+| `signs` | Approvals on this exact manifest. A hybrid root always requires the owner, even when several other signers have approved it. |
+
+A directory grant only authorizes its child. On a protected directory, a developer's signature is stored under the public key fingerprint in the child's `signs` map. It binds the grant ID, xite and exact manifest path. A grant does not add a root signer.
 
 ## Fields the current node does not read
 
@@ -361,7 +394,6 @@ You will meet these in xites that were first written for the archived Python imp
 | `translate` | Listed files were translated by the old node when serving. Translation is now done in the page; see [Translating a xite](i18n.md). |
 | `default_page` | Not read. The entry page is `index.html`. |
 | `sign` | Old single-signature field. Removed at the next sign; a manifest that has only `sign` is rejected. |
-| `signers_sign` on a xite without `signers` | Left over from older signers. Not checked. |
 
 ## Limits
 
@@ -374,9 +406,8 @@ You will meet these in xites that were first written for the archived Python imp
 
 ## Editing checklist
 
-1. Edit only the fields in the "You write" group.
-2. Keep the file valid JSON. Remember that a backslash in a regular expression is written `\\` in JSON.
-3. Sign: **Sign and publish** in the sidebar, or `epix-server siteSign <address>`.
-4. Check the result with `epix-server siteVerify <address>` if you want confirmation that every listed file matches.
-
-Next: [Publishing](publishing.md) covers signing and distribution, and [Database](database.md) covers the data files the manifest protects.
+1. Keep generated keys, signatures, file metadata and signing policies intact. Edit the fields in the “You write” group.
+2. Check for valid JSON. Escape a backslash in a regular expression as `\\`.
+3. Review the working copy, including new files. Use **Sign** in the sidebar or `epix-server siteSign "$XITE"` for a single-owner root. For a threshold policy, [collect approvals](signing-access.md#exchange-approvals).
+4. For a local check before publication, stop the node and run `epix-server siteVerify "$XITE"` to verify the root's required files.
+5. [Publish the signed version](publishing.md). For JSON changes, check that the [database](database.md) can load the new signed files.

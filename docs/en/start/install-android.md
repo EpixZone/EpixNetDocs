@@ -16,11 +16,13 @@ The Android app runs the same EpixNet node as the desktop, wrapped in an app tha
 
 The official APK requires Android 8 or later on a 64-bit ARM device.
 
-!!! note "Use the APK, not the AAB"
+### APK or Play bundle
 
-    Each release also has an `.aab` file. It is for app stores, not direct installation.
+Use the APK for direct installation. The release workflow builds the direct APK with standard featured tiles. The separately signed `.aab` bundle for Google Play sets `EPIX_XITES_LITE=1`, which asks the Dashboard to omit community tiles. The flag is set at build time. A tile is a shortcut and does not install its Xite.
 
-Install newer official APKs over the existing app to keep its data. Official GitHub releases use the same `zone.epix.app` package and signing key. Locally built debug APKs use a different key and cannot replace an official release in place.
+A Play bundle cannot be installed directly. The workflow can also produce an unsigned test APK when signing credentials are missing. Use a signed release for normal installs.
+
+Install newer official APKs over the existing app to keep its data. Android requires a compatible signing key and package (`zone.epix.app`) for an in-place update. Back up your node and wallet before switching distribution channels. Locally built debug APKs use a different key and cannot replace an official release in place.
 
 ## Updates with Obtainium { #obtainium }
 
@@ -37,7 +39,7 @@ For [background installation](https://wiki.obtainium.imranr.dev/app_tracking/#si
 The app looks like a browser. A few things differ from the desktop:
 
 - **Address bar.** Type a name such as `talk.epix`, an `epix1...` address, a bare word (opened as `<word>.epix`), or any URL.
-- **Epix button.** Tap the Epix icon beside the address bar to open the Epix Wallet. Its shield carries the Tor and I2P status and the route-clearnet toggle. Long-press the icon for the plain Tor panel, which shows the current xite, Tor status, your onion address and the **Route clearnet through Tor** switch.
+- **Epix button.** Tap the Epix icon beside the address bar to open Epix Wallet. Press and hold for browser options, including **Nearby mesh**. Review Tor and I2P status and the clearnet switch in the network panel.
 - **Controls position.** Browser controls sit at the bottom in portrait and at the top in landscape. Long-press the wallet button and choose **Browser controls** to keep them at the **Top** or **Bottom**, or return to **Automatic**.
 - **Links.** `epix://` links from other apps open in EpixNet.
 
@@ -48,6 +50,12 @@ Tor is on by default. The embedded I2P router is also on by default. It is a lig
     The **Route clearnet through Tor** switch is on by default and sends general web requests from the app through Tor. Peer connections follow the node's own Tor setting, which is separate. Read [Privacy and routing](privacy.md) before you rely on a route.
 
 See [Browser and wallet](browser-wallet.md) for the wallet and for installing browser extensions published by xites.
+
+### Nearby and background use
+
+- **Nearby mesh** starts off. On Android 10 or later enable Bluetooth to reach an iPhone or another Android phone. Bluetooth can also negotiate a faster local Wi-Fi path to an iPhone. For compatible Android pairs, Wi-Fi Aware is an option. See [Nearby phones](privacy.md#nearby-phones).
+- **[Background sync](dashboard.md#background-sync-on-phones)** is optional. Android chooses when saved schedules and sync requests can run. Approve notifications if you want alerts from Xites you enable.
+- For [EVX sessions](../build/evx.md#interactive-sessions), keep the app visible. Review destinations and storage each time. A persistent program can restore its last saved snapshot on the next approved launch.
 
 ## Build from source { #build-from-source }
 
@@ -60,15 +68,16 @@ Follow steps 1 and 2 of the [macOS](install-macos.md#build-from-source) or [Linu
 ### 2. Install the Android tools { #step-2 }
 
 1. Install **Android Studio** from <https://developer.android.com/studio>.
-2. Open it once and let it download the **SDK**.
+2. Open **SDK Manager → SDK Platforms** and install **Android SDK Platform 37.2** (`platforms;android-37.2`) for the current GeckoView build.
 3. In Android Studio, open **SDK Manager > SDK Tools**, check **NDK (Side by side)**, and install it.
 4. Point Rust at the NDK by setting `ANDROID_NDK_HOME`, for example:
 
     ```sh
-    export ANDROID_NDK_HOME=~/Library/Android/sdk/ndk/<version>
+    ls "$HOME/Library/Android/sdk/ndk"
+    export ANDROID_NDK_HOME="$HOME/Library/Android/sdk/ndk/<version>"
     ```
 
-The example paths in this guide are the macOS defaults. Use the location where Android Studio installed the SDK on your system.
+Replace `<version>` with the installed NDK folder name. The example paths in this guide are the macOS defaults. Use the location where Android Studio installed the SDK on your system.
 
 ### 3. Add the Android build pieces to Rust { #step-3 }
 
@@ -107,11 +116,11 @@ Run the first command again after any change to the Rust code. Run the second ag
 
 ### 6. Build and install the app { #step-6 }
 
-Open `shells/android/` in Android Studio and press Run, or use the command line:
+Gradle stages the wallet from the pinned revision in `shells/wallet-ext.rev`. The first build may download that archive. Open `shells/android/` in Android Studio and press Run, or use the command line with Android Studio's JDK and `adb` available.
 
 ```sh
 cd shells/android
-echo "sdk.dir=$HOME/Library/Android/sdk" > local.properties
+test -f local.properties || printf 'sdk.dir=%s\n' "$HOME/Library/Android/sdk" > local.properties
 ./gradlew assembleDebug
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
@@ -124,7 +133,7 @@ adb shell am start -n zone.epix.app/.MainActivity
 
 !!! note "Debug builds and official releases do not mix"
 
-    A locally built debug APK is signed with a different key from the official releases. Android will not install it over an official release. Uninstall the official app first, which removes its data, or test on a separate device or emulator.
+    A locally built debug APK is signed with a different key from the official releases. Android will not install it over an official release. Use a separate device or emulator. Removing the official app can erase its keys, wallet and local files.
 
 ## More information
 

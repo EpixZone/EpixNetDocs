@@ -12,7 +12,7 @@ Names in `code font` are literal: file names, fields, permissions or settings th
 
 ### Address
 
-See [xite address](#xite-address). The same format is used for identity addresses, see [auth address](#auth-address).
+A [xite address](#xite-address) identifies a publication. An [auth address](#auth-address) identifies a signing identity. Both start with `epix1`. Only xites use the 63-character native format.
 
 ### ADMIN
 
@@ -64,15 +64,15 @@ The part of a xite's [user content](#user-content) rules that says which identit
 
 ### Channel
 
-An encrypted conversation with a defined set of members, carried as sealed [envelopes](#envelope) in a shared [pool](#pool). A one-to-one mail thread is a channel with two members. See [Channels and local profiles](../build/messaging.md).
+A xite’s private messaging service. A channel holds many conversations in a shared [pool](#pool) of sealed messages. See [Channels and local profiles](../build/messaging.md).
 
 ### Channel hub
 
-The xite that holds the channel [pool](#pool) and every identity's public key bundle. By default it is the xID xite, and the node adds it automatically when channels are enabled.
+An older term for the xite holding channel data. Each participating xite now declares its own pool. The [xID directory](../start/xid.md#public-key-bundles) provides public keys separately.
 
 ### CHANNELS
 
-A [permission](#permission) that lets a xite read and send in your whole private message inbox, across every app. The narrower form `Channels:<app>` covers only the threads of one named app.
+The former shared inbox permission. Migrate to [PRIVATE_CHANNELS](#private_channels) for access scoped to one xite.
 
 ### Clearnet
 
@@ -80,7 +80,7 @@ The ordinary Internet, as opposed to Tor, I2P or a mesh. A clearnet peer connect
 
 ### Clone
 
-To copy a xite into a new xite with a new address and a key that you hold. A xite signals that it is meant to be cloned with `"cloneable": true` in its `content.json`. See [Sign and publish](../build/publishing.md).
+To copy a xite into a new xite with a new hybrid address and its own publishing keys. A xite signals that it is meant to be cloned with `"cloneable": true` in its `content.json`. See [Sign and publish](../build/publishing.md).
 
 ### Config page
 
@@ -112,6 +112,10 @@ A file in a xite that maps its JSON data files to SQL tables. The node uses it t
 
 Distributed hash table. EpixNet runs a private Kademlia DHT, keyed by a hash of the xite address, as a way to find peers that does not depend on trackers. See [Peer protocol](../internals/protocol.md).
 
+### Directory publisher
+
+A developer authorized by the signed root to publish files under a specific direct include using a separate ML-DSA-65 key. See [Directory access](../build/signing-access.md#delegate-a-directory).
+
 ### distribution
 
 A field in `content.json` in which the owner declares, per path, how content should be kept: as a unit (`package`, `feed` or `file-refs`) and with which retention (`complete` or `partial`). See [Files, media and EDX](../build/files.md).
@@ -124,7 +128,7 @@ A field in `content.json` in which a xite states the `.epix` name it expects to 
 
 ### EDX
 
-Epix Data eXchange: the peer protocol and content distribution system of EpixNet. Files are identified by BLAKE3 hashes and transferred as [verified slices](#slice), over direct TCP, Tor, I2P or mesh links. See [EDX distribution](../internals/edx.md).
+Epix Data eXchange, the peer protocol and content distribution system of EpixNet. Current nodes use EDX2. Files are identified by BLAKE3 hashes and transferred as [verified slices](#slice), over direct TCP, Tor, I2P or mesh links. See [EDX distribution](../internals/edx.md).
 
 ### Envelope
 
@@ -160,7 +164,7 @@ The wallet embedded in the EpixNet shells. It is a fork of Keplr with Epix Chain
 
 ### EVX
 
-Epix Virtual eXecution: a runtime that runs WebAssembly programs published by xites on the user's machine, inside a sandbox, with access only to capabilities the user has granted. See [EVX programs](../build/evx.md).
+Epix Virtual eXecution runs WebAssembly on the user’s node. Xites can request a single run, scheduled work or interactive sessions. The host enforces the approved capabilities and resource limits. See [EVX programs](../build/evx.md).
 
 ### Extension
 
@@ -193,6 +197,10 @@ Running the node without opening a browser, by setting `EPIX_HEADLESS=1`. Used o
 ### Hub
 
 A xite that holds the data of a [merger xite](#merger-xite). For example, Epix Post is an application, and the posts live in separate hub xites. A hub declares its type in the `merged_type` field of its `content.json`. For the messaging meaning, see [channel hub](#channel-hub). See [Merger xites and hubs](../build/merger-hubs.md).
+
+### Hybrid signing
+
+A publisher approval that requires both a secp256k1 signature and an ML-DSA-65 signature. The pair counts as one approval toward a xite’s [root threshold](../build/content-json.md#signs_required).
 
 ## I
 
@@ -282,7 +290,7 @@ A field in `content.json` in which the owner declares which files to fetch first
 
 ### Owner
 
-Whoever holds the private key of a xite and can therefore sign its root manifest. The sidebar's **This is my xite** switch tells your node that you own a xite.
+The publisher who controls a xite’s root signing policy. The **This is my xite** switch sets a local preference. Signing requires the [owner credentials](../build/publishing.md#owner-keys) and any additional approvals.
 
 ## P
 
@@ -296,7 +304,7 @@ Asking a connected peer for other peers of the same xite. Often abbreviated PEX.
 
 ### Permission
 
-A named ability that a xite does not have until the user grants it through a prompt drawn by the wrapper. Examples are `ADMIN`, `NOSANDBOX`, `CHANNELS`, `Channels:<app>`, `LOCAL_PROFILE`, `Merger:<type>` and `Cors:<address>`. See [Sandbox and security](../build/sandbox.md).
+A named ability that a xite does not have until the user grants it through a prompt drawn by the wrapper. Examples are `ADMIN`, `NOSANDBOX`, `PRIVATE_CHANNELS`, `LOCAL_PROFILE`, `Merger:<type>` and `Cors:<address>`. See [Sandbox and security](../build/sandbox.md).
 
 ### permission_rules
 
@@ -304,11 +312,15 @@ The part of a xite's [user content](#user-content) rules that says which files a
 
 ### Pool
 
-The shared set of sealed [envelopes](#envelope) that carries channel messages. Every participating node replicates the whole pool and tries to open each envelope locally, so fetching reveals nothing about who a message is for. A xite declares a pool in the `pool` field of its `content.json`.
+The sealed [envelopes](#envelope) shared by peers of a channel xite. The signed root declares the pool. A node can limit how much public history it keeps independently of its private inbox.
+
+### PRIVATE_CHANNELS
+
+A permission to read and send messages as the selected identity in a xite’s own channel. Epix Mail is optional. See [Messaging commands](../api/messaging.md#channel-commands).
 
 ### Private key
 
-The secret half of a key pair. A xite's private key signs its manifest, and an identity's private key signs that user's content. The node stores private keys in `private/users.json` and never sends them to peers or pages.
+The secret part of a signing key pair. The node stores profile secrets in `private/users.json` and derives some signing keys when needed. A printed xite key alone cannot restore hybrid publishing.
 
 ### Proof of work
 
@@ -346,6 +358,10 @@ The isolation that keeps a xite page away from the node, the wrapper and other x
 
 Serving the xites your node holds to other peers. Setting the file server port to `0` disables it.
 
+### Selective User Sync
+
+An EDX mode that lets a node keep the shared rules and its own user data while requesting other signed user directories on demand. See [Selective User Sync](../build/user-content.md#selective-user-sync).
+
 ### Shard
 
 An encrypted piece of a private file, stored and served by nodes that cannot read it. The owner selects files for this treatment with the `shard` pattern in `content.json`. A desktop node donates a configurable amount of disk space to holding shards.
@@ -360,7 +376,7 @@ To compute a signature over a manifest with a private key, after recalculating t
 
 ### Signer
 
-An address that is allowed to sign a given manifest. The xite address is always a valid signer of the root manifest. Owners can name additional signers, including xID names, in the `signers` lists of `content.json`.
+An authorized participant in a manifest’s signing policy. Root co-signers approve a whole release. A directory publisher signs one subtree. See [Co-signers and directory access](../build/signing-access.md).
 
 ### Size limit
 
@@ -426,7 +442,7 @@ A website on EpixNet: a folder of files with a signed manifest, identified by an
 
 ### Xite address
 
-The identifier of a xite: a bech32 string with the prefix `epix`, derived from the xite's public key, for example `epix1dashanwfts3qcflekhmkvcz66ss4kxz2tr2k6g`.
+The full `epix1…` identifier of a publication. Native addresses use 63 characters and Bech32m to bind both publisher keys. Legacy addresses use 43 characters and Bech32. See [Publisher credentials](../build/content-json.md#epix_publisher).
 
 ## Z
 

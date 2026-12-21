@@ -1,5 +1,5 @@
 ---
-description: How visitors write to a xite. User directories, xID identity, permission rules, size limits, the write and publish sequence, and owner moderation.
+description: How to publish signed user directories, configure EDX Selective User Sync, verify xID identities and apply quotas and moderation rules.
 ---
 
 # User content
@@ -32,7 +32,9 @@ data/users/
 
 ## Identity: xID names and auth addresses
 
-Posting requires an [xID](../start/xid.md), a name registered on Epix Chain. Browsing does not. The node keeps a list of the identities the person has linked. One of them is the node-wide default, and each xite can use the default, pick another identity, or use none.
+The posting flow on this page uses an [xID](../start/xid.md), a name registered on Epix Chain. A visitor can browse anonymously. The node keeps a list of linked identities with a node-wide default. Each Xite can use the default, pick another identity or use none.
+
+An offline app can instead request `LOCAL_PROFILE` and use [local profiles](messaging.md#local-profiles). That API writes a signed directory under a per-Xite author address without requiring an xID. It needs user rules that permit writing without a certificate.
 
 For the selected identity the node holds:
 
@@ -44,14 +46,14 @@ For the selected identity the node holds:
 
 ### What the page sees in siteInfo
 
-`siteInfo` reports the identity in effect for the current xite. All identity fields are `null` while the visitor browses anonymously.
+`siteInfo` reports the identity in effect for the current Xite. When the visitor browses anonymously, the selected identity's address, label and directory are `null`.
 
 | Field | Meaning |
 | --- | --- |
 | `auth_address` | Address that will sign this visitor's content, or `null`. |
 | `cert_user_id` | `<name>@xid.epix`, or `null`. |
 | `xid_directory` | Directory name to write under, for example `alice.epix`, or `null`. |
-| `identities` | The identity in effect for this xite (empty when browsing anonymously), with `xid`, `name`, `tld`, `auth_address`, `directory`, `cert_user_id`, `selected` and `linked_at`. Only xites granted `ADMIN` or `CHANNELS`, Epix Mail and the xID manager see every linked identity (with `default`). |
+| `identities` | The identity in effect for this Xite (empty when browsing anonymously), with `xid`, `name`, `tld`, `auth_address`, `directory`, `cert_user_id`, `selected` and `linked_at`. Only Xites granted `ADMIN`, Epix Mail and the xID manager see every linked identity (with `default`). |
 | `identity_scope` | `inherit` (node default applies), `xite` (an identity chosen for this xite) or `none` (explicitly anonymous here). |
 | `privatekey` | `true` when this node holds the xite's own signing key. It is a flag, never the key. |
 
@@ -125,14 +127,14 @@ The child manifest carries the rules. This example is trimmed from Epix Talk:
 
 The `"ignore": "."` line matches every path, so the owner's signature on this manifest lists no files of its own. The user directories below it are each covered by their own `content.json`.
 
-Sign this manifest separately from the root. In the xite sidebar, choose `data/users/content.json` as the content file under content publishing. From the command line, pass the path as the third argument:
+Sign the rules separately from the root. In **Xite properties → Manage → Content publishing**, choose `data/users/content.json`. With the root already signed and the owner key saved on this node, you can also use the command line.
 
 ```sh
-epix-server siteSign <address> "" data/users/content.json
-epix-server sitePublish <address> data/users/content.json
+epix-server siteSign "$ADDRESS" stored data/users/content.json
+epix-server sitePublish "$ADDRESS" data/users/content.json
 ```
 
-The empty second argument means "no explicit private key": the identity selected for the xite signs, which works when that xID is named in the include's `signers`. Pass the xite's private key there instead to sign as the xite itself, which is always an allowed signer. See [publishing](publishing.md).
+On a new 63-character Xite, the root requires both owner signatures. Ordinary includes can still use the owner's 43-character signing account or an authorized signer such as `admin.epix` in this example. To require the owner's hybrid signature on the rules themselves, set `"hybrid_owner": true` on the direct include and sign both the root and the rules. Allow about 7 KB of extra space in the include quota. See [publishing](publishing.md).
 
 !!! tip "Keep the two-level layout"
     The node finds the rules for a user file by walking up from the file's directory to the nearest accepted `content.json` that declares `includes` or `user_contents`. Putting `user_contents` in its own `data/users/content.json`, included from the root, is the layout Epix Talk, Epix Sites and the Epix Post hub all use, and it lets you change rules without re-signing the whole xite.
@@ -163,6 +165,52 @@ The empty second argument means "no explicit private key": the identity selected
 
 The node adds two things itself: the user's own directory name as a signer (unless the user is banned), and `includes_allowed: false`, so a user directory can never delegate further.
 
+## Selective User Sync
+
+When a reader opens one profile, they can fetch that author's directory without downloading the entire user population. With EDX Selective User Sync, a reader downloads the shared Xite and its public includes. Your page chooses which additional user directories to request.
+
+1. Keep `data/users/content.json` as a direct include in the root, with the signed rules, signers and quotas from your Xite.
+2. Add `"user_sync": "selective"` at the top level of the **root** `content.json`. Sign and publish the root. This excerpt preserves the example's existing include.
+
+    ```json title="content.json (excerpt)"
+    {
+      "user_sync": "selective",
+      "includes": {
+        "data/users/content.json": {
+          "signers": ["admin.epix"],
+          "signers_required": 1
+        }
+      }
+    }
+    ```
+
+3. When a visitor opens a profile, call [`userSync`](../api/files.md#usersync) from the Xite's own wrapper. Supply the directory name. Check for a local copy after the refresh, since peers may be offline or have no copy.
+
+    ```js
+    async function fetchProfile(name) {
+      if (!/^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?\.epix$/.test(name)) {
+        throw new Error("Expected a lowercase .epix name");
+      }
+      let lookupError = null;
+      try {
+        await Page.cmd("userSync", { users: [name] });
+      } catch (error) {
+        lookupError = error; // The last local copy may still be available.
+      }
+      const path = "data/users/" + name + "/data.json";
+      const text = await Page.cmd("fileGet", [path, false]);
+      return { profile: text == null ? null : JSON.parse(text), lookupError };
+    }
+
+    const { profile, lookupError } = await fetchProfile("alice.epix");
+    ```
+
+The selection applies to an entire signed directory. Its required files come with the refresh. [Optional files](files.md#optional-files) inside it still download according to the visitor's settings. The node still checks permissions and signatures. Xites without the root setting keep their usual sync behavior.
+
+**Design for partial data.** A local `dbQuery` only sees indexed content on this device. Provide a public index, links or another way to discover authors. A missing local row does not prove an author has never posted. Keep a previous copy available when offline and offer a retry. A refresh exposes the requested name to serving peers, so request only what the visitor needs.
+
+**Keep profiles available.** A reader's node maintains and serves the existing directories of the identity selected for that Xite. Opening another person's profile leaves a cached copy without subscribing to updates or automatically relaying their directory. Call `userSync` again for a fresh view. Arrange [reachable mirrors](../internals/edx.md#selective-user-sync) before rollout so readers can fetch profiles while authors are offline.
+
 ## How a user manifest is verified
 
 A user's `content.json` looks like this once signed:
@@ -191,10 +239,12 @@ Each node that receives the file checks, in order:
 
 1. **The identity.** `cert_sign` is the identity key's signature over `<auth address>#xid/<name>`. The address it recovers to must be one the chain links to that name. If the link has been revoked, content stays valid only when its `modified` time is earlier than the revocation plus a 60 second grace period.
 2. **Archiving.** The file is rejected if the owner archived that directory at or after its `modified` time.
-3. **The signature.** `signs` must contain a valid signature from an allowed signer: an address linked to the directory's xID name, a signer named in the rules, or the xite's own address.
+3. **The signature.** `signs` must contain a valid signature from an allowed signer such as an address linked to the directory's xID name, a signer named in the rules or the owner's signing account.
 4. **The rules.** Sizes, allowed file names, merge file declarations, item counts and the ban on nested includes.
 
-If the node cannot reach Epix Chain to resolve a name, it withholds its verdict on that user's content and retries later. The content is neither accepted nor rejected in the meantime, so a directory can be missing from a freshly started node for a while. See [how the node verifies xID](../internals/xid-light-client.md).
+Hybrid root signing leaves these xID certificate checks unchanged. If you need dual signatures for individual posts and moderation records, enroll their authors separately using [hybrid merge records](files.md#hybrid-merge-records).
+
+If the node cannot reach Epix Chain to resolve a name, it withholds its verdict on that user's content and retries later. A directory can be missing from a freshly started node for a while. See [how the node verifies xID](../internals/xid-light-client.md).
 
 ## Write and publish from the page
 
@@ -283,9 +333,11 @@ Moderation is a set of owner-signed rules and records. Every node applies them i
 **Bans.** Set `permissions["<directory>"]` to `false` and re-sign `data/users/content.json`. The banned user is no longer an allowed signer of their own directory, so nothing new they sign verifies.
 
 ```json title="data/users/content.json (excerpt)"
-"user_contents": {
-  "permissions": { "spammer.epix": false },
-  "archived": { "spammer.epix": 1794000000 }
+{
+  "user_contents": {
+    "permissions": { "spammer.epix": false },
+    "archived": { "spammer.epix": 1794000000 }
+  }
 }
 ```
 

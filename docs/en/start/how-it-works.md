@@ -10,8 +10,8 @@ This page gives you a working mental model of EpixNet: what a xite is, how your 
 
 EpixNet is a peer-to-peer web platform. Websites, called *xites*, are folders of files that live on the computers of the people who visit them. There is no origin server.
 
-1. A xite is identified by an address such as `epix1dashanwfts3qcflekhmkvcz66ss4kxz2tr2k6g`. The address is derived from a public key.
-2. The owner lists every file of the xite in a manifest named `content.json` and signs that manifest with the matching private key.
+1. A xite is identified by an address such as `epix1dashanwfts3qcflekhmkvcz66ss4kxz2tr2k6g`. The address identifies the public key or keys used to verify publications.
+2. The owner signs a root manifest named `content.json`. It lists files and can authorize other manifests.
 3. When you open a xite, your node asks trackers, a distributed hash table and other peers who has it, downloads the manifest, checks the signature against the address, then downloads the files and checks each one against the hashes in the manifest.
 4. Your node keeps a copy and serves it to other peers, so every visitor adds a little capacity.
 5. When the owner publishes a change, peers receive a new signed manifest, verify it, and fetch only what changed.
@@ -28,21 +28,20 @@ A xite is a directory of ordinary web files (HTML, CSS, JavaScript, images, JSON
 
 A xite can be a static page, but most are applications. The page runs in your browser and talks to your local node through the [EpixFrame API](../api/index.md) to read files, query a database, sign and publish user content, and more. Forums, mail, social feeds, wikis and video libraries are all built this way. [Featured xites](apps.md) shows what exists today.
 
-There is no server-side code. Anything dynamic happens in the visitor's browser and in the visitor's own node.
+A Xite can also publish [EVX programs](../build/evx.md). With your permission, your node can run a calculation, schedule updates or open an interactive session with specific network and storage permissions.
 
 ## Addresses and keys
 
-Every xite has a key pair on the secp256k1 curve.
+Both address formats start with `epix1`. Copy the complete address when sharing a link. Upgrade readers, publishers and seeders before using the new format.
 
-- The **private key** signs the xite's manifest. Whoever holds it can publish updates. The node never sends it to peers or exposes it to pages.
-- The **address** is computed from the public key: the Keccak-256 hash of the 64-byte uncompressed public key (its X and Y coordinates), reduced to its last 20 bytes, encoded as bech32 with the prefix `epix`. That is why every address starts with `epix1`.
+| Xite address | What anchors the root manifest |
+| --- | --- |
+| **63 characters** | New Xites and clones bind a secp256k1 key and an ML-DSA-65 key in the address. The owner must supply both signatures on every root, including the first. |
+| **43 characters** | Existing addresses bind the secp256k1 account. An owner can enroll the Xite in hybrid signing without changing its address. Readers then pin the ML-DSA key they verify. |
 
-Because the address is a function of the public key, nobody can publish under an address without the matching private key, and no registry is needed to hand out addresses. You create a xite locally and it has a globally unique address at once.
+A reader who has never seen a legacy Xite cannot learn the expected ML-DSA key from its address alone. To bind both keys from the first visit, create a new Xite or clone and distribute its new address through a trusted channel. Wallet accounts and xID identity addresses keep their existing format.
 
-Your node holds a *master seed* in `private/users.json`. Keys for the xites you create are derived from it, and a newly created xite records the derivation index (`address_index`) in its signed `content.json` so that another installation with the same seed can recover the owner key. [Sign and publish](../build/publishing.md) covers key backup and recovery.
-
-!!! warning "Keep keys private"
-    A leaked private key gives someone else full control of the xite. A lost key with no backup means the xite can never be updated again. Back up your keys before you publish anything you care about. See [Dashboard and sidebar](dashboard.md) for the backup wizard.
+**Back up the publishing profile's master seed, the Xite private key and the signed root.** For a Xite created by that profile, the signed `address_index` lets a restored node recover the same owner account even if the list of installed Xites has changed. The node derives a distinct ML-DSA key from the seed and that account address. An imported owner key needs its own backup. The Xite private key alone cannot recover the ML-DSA key. See [Owner keys](../build/publishing.md#owner-keys).
 
 ## Signed content
 
@@ -73,17 +72,15 @@ Your node holds a *master seed* in `private/users.json`. Keys for the xites you 
 
 - `files` maps each path to its size and hashes. `sha512` is the first 32 bytes of a SHA-512 digest. `b3` is the BLAKE3 hash used by EDX, the transfer protocol described [below](#how-files-move-edx).
 - `modified` is a Unix timestamp that acts as the xite's version. A manifest only replaces a stored one when it is newer.
-- `signs` holds the signature. The signed payload is the whole manifest with the signature fields removed, serialized in a fixed canonical form, so any change to any field or file entry invalidates it.
+- `signs` in this legacy example contains the owner's signature. Hybrid roots also carry an ML-DSA proof. Changes to signed fields require a new signature.
 
 The full field list is in the [content.json reference](../build/content-json.md).
 
 ### What your node checks
 
-Before a manifest from a peer is accepted, your node verifies that:
+Before accepting a manifest from a peer, the node checks the signatures required for that address and path, any pinned keys or quorum rules, the relative file paths and the Xite's size limit. A native hybrid owner counts once toward a quorum. Additional approvals cannot replace either owner signature.
 
-- the signature recovers to an address that is allowed to sign this manifest. The xite address itself is always valid. An owner can also delegate to a list of other signers;
-- the manifest names the right address and path, and every file path is a valid relative path;
-- the declared sizes fit the size limit you have allowed for that xite.
+An owner can authorize a developer to sign a specific directory with the developer's own ML-DSA key and later revoke that permission. The owner keeps both root keys. See [Signing access](../build/signing-access.md).
 
 Each file is then verified against the hash in the manifest as it downloads. Data that does not match is discarded.
 
@@ -149,7 +146,8 @@ EDX (Epix Data eXchange) is the single peer protocol. The same protocol runs ove
 - **Content addressing.** Every file is identified by the BLAKE3 hash of its bytes, recorded as `b3` in the manifest.
 - **Verified streaming.** Files travel as *verified slices*. Each slice carries the hash-tree nodes needed to check it, with a granularity of 16 KiB. A node can request any byte range of a file and verify it without downloading the rest, which is what makes seeking in a video work.
 - **Bundles.** Many xites consist of hundreds of small files. Small files are packed into bundles so that they arrive in a few requests.
-- **Encryption on the wire.** Direct TCP connections are encrypted and authenticated with the Noise protocol. Tor, I2P and mesh links rely on the encryption of their own transport.
+- **Peer encryption.** EDX2 uses a hybrid Noise handshake with X25519 and ML-KEM-1024 on direct TCP, Tor, I2P and mesh links. Both nodes must support EDX2. Older EDX1 peers cannot connect.
+- **Selective user sync.** Xites can opt into fetching individual signed user directories as needed. On xID, your node keeps your linked names and fetches other names when needed. A volunteer mirror can serve the whole directory.
 - **Reciprocity.** Serving is generous by default. When more peers ask than a node can serve at once, peers that have shared more are served first. No payment is involved in reading, posting or seeding.
 
 [EDX distribution](../internals/edx.md) describes manifests, slices and the wire protocol in detail.
@@ -200,11 +198,9 @@ Classic user data files have one weakness: two devices writing the same file ove
 
 ## Private messaging: channels
 
-Signed user content is public by design. For private communication the node provides *channels*.
+Private channels are enabled by default. Each eligible Xite has its own message pool. [Epix Mail](apps.md#epix-mail) is one optional client. The [xID directory](xid.md) holds public key bundles used across channels.
 
-A channel message is sealed into an *envelope* and posted to a shared pool that all participating nodes replicate. Envelopes are padded to fixed sizes, carry only a day-level timestamp, and are posted under one-time keys, so the pool does not show who wrote to whom. Each node tries to open every envelope locally and keeps the ones addressed to it in a private index that is never shared. Posting requires a small proof of work to limit spam.
-
-Epix Mail is the first application built on channels, and any xite can request its own channel scope. The design has documented limits, for example a peer you are directly connected to can see that your node sent something unless you route through Tor. See [Channels and local profiles](../build/messaging.md) and [Channel cryptography](../internals/channels-crypto.md).
+A sender posts a padded, sealed envelope under a one-time key. Participants replicate the pool, try to open records locally and keep matching messages in a private index. An observer can still see traffic patterns. When your device opens a first message, it may request a sender's public keys. Directory peers can see the name requested. [Privacy and routing](privacy.md#private-channels) explains how to require approval for that lookup.
 
 ## Routing: direct, Tor, I2P and mesh
 
@@ -222,7 +218,7 @@ The Tor setting has three modes:
 | Mode | Behavior |
 | --- | --- |
 | `disable` | Tor is off. Onion peers are unreachable. |
-| `enable` (default) | Onion peers are reached through Tor, and your node hosts an onion service. Other peers are still dialed directly, and those peers and the trackers see your IP address. |
+| `enable` (default) | Onion peers are reached through Tor, and your node hosts an onion service. Clearnet peers and trackers see your IP address. |
 | `always` | All peer traffic is routed through Tor or I2P. The node waits for Tor to be ready before it dials anything. |
 
 !!! warning "Enabling Tor is not the same as being anonymous"

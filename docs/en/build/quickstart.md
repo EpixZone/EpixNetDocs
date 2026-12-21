@@ -16,6 +16,9 @@ You need:
 
 The examples use the default dashboard address `http://127.0.0.1:42222/`. If your node selected another port, use that one instead.
 
+!!! note "Check the node version"
+    This walkthrough uses [native hybrid publishing](publishing.md#owner-keys), added after v0.7.9. If `siteCreate` produces a 43-character address, check the [feature table](../start/install.md#check-feature-compatibility) before continuing. Older xites keep their addresses.
+
 ## How authoring works
 
 Three facts explain the whole workflow:
@@ -33,7 +36,7 @@ So the loop is: edit, reload, repeat, and when you are happy, sign and publish.
     1. Open the Dashboard at `http://127.0.0.1:42222/`.
     2. Open the menu with the **☰** button at the top left. In the **Settings** panel, choose **Create new xite**.
 
-    The node creates a new address, copies a starter page into a new folder, signs it and takes you to the new xite. The owner key is derived from your node's master seed and saved in `<data folder>/private/users.json`, so you can sign without typing a key.
+    The node creates a new address, copies a starter page into a new folder, signs it and takes you to the new xite. Your node saves the owner account key in `<data folder>/private/users.json` and derives the second signing key from your profile. You can sign with one click.
 
     ![A freshly created xite showing the starter page](../img/screenshots/new-xite.png)
 
@@ -50,7 +53,7 @@ So the loop is: edit, reload, repeat, and when you are happy, sign and publish.
     ```text
     ----------------------------------------------------------------------
     Xite private key: <private key>
-              !!! ^ Save it now, required to modify the xite ^ !!!
+              Back up the owner key AND the publishing master seed. Both are needed for this Xite.
     Xite address:     <address>
     ----------------------------------------------------------------------
     Xite created! You can find it in <data folder>/data/<address>
@@ -58,8 +61,10 @@ So the loop is: edit, reload, repeat, and when you are happy, sign and publish.
 
     The key is also saved in `users.json`, so later `siteSign` calls do not need it as an argument. Start the node again and open `http://127.0.0.1:42222/<address>/`.
 
-!!! warning "Keep the owner key safe"
-    Whoever holds the private key can publish new versions of the xite. Back up `users.json` and store any printed key somewhere private. See [Owner keys](publishing.md#owner-keys) for recovery options.
+Look for a **63-character `epix1…` address**. Use all of it in the folder name and links. New xites and fresh clones use both secp256k1 and ML-DSA-65 signatures automatically. You can still open older 43-character xites.
+
+!!! warning "Back up both parts of your signing setup"
+    Keep a secure backup of `private/users.json`, including the publishing profile's master seed, and keep the signed `content.json` with its `address_index`. The printed private key alone cannot restore hybrid publishing. See [Owner keys](publishing.md#owner-keys).
 
 ## Step 2: Find the xite folder
 
@@ -275,9 +280,6 @@ Open `content.json`. The signer maintains most of it, but the descriptive fields
 | `favicon` | Set a path to your own icon, or leave it empty. |
 | `ignore` | A regular expression for files that must not be signed. It starts empty. If you keep the folder in git, set it before your first signature, for example to `"\\.git"`, which also covers `.github/`. |
 
-!!! note "Xites created from the Dashboard on EpixNet v0.6.8"
-    On v0.6.8 a xite created from the Dashboard starts from a copy of the Dashboard's own manifest instead. Replace the inherited `description` and `favicon`, check the inherited `ignore`, and delete `order_policy`, which lists the Dashboard's files.
-
 You can also edit the title and description without a text editor: in the sidebar open the **Manage** tab, change **Xite title** and **Xite description**, then choose **Save xite settings**.
 
 The complete field list is in the [content.json reference](content-json.md).
@@ -292,13 +294,15 @@ The complete field list is in the [content.json reference](content-json.md).
 
     ![The xite sidebar with the ownership and publishing controls](../img/screenshots/xite-sidebar.png)
 
-    The node hashes every file, writes the new `content.json`, signs it with the saved owner key and pushes it to the peers it can reach.
+    The node hashes every file, writes the new `content.json`, adds both owner signatures and pushes it to the peers it can reach.
 
 === "Command line"
 
+    Set `XITE` to the full xite address first.
+
     ```sh
-    epix-server siteSign <address>
-    epix-server sitePublish <address>
+    epix-server siteSign "$XITE"
+    epix-server sitePublish "$XITE"
     ```
 
     On Linux and macOS both commands are handed to the running node when there is one. On Windows the command line cannot reach a running node, so stop the node first or use the sidebar. See [Signing and publishing from the command line](publishing.md#from-the-command-line).
@@ -316,7 +320,7 @@ Give people the `epix1...` address. On their own node they open:
 http://127.0.0.1:42222/<address>/
 ```
 
-Their node looks for peers that have the xite, downloads `content.json`, verifies the signature against the address and then fetches the files.
+Their node looks for peers that have the xite, downloads `content.json`, checks both owner signatures and the address, then fetches the files.
 
 A new xite has exactly one copy: yours. Until someone else has downloaded it, visitors can only get it while your node is online and reachable. To help the first visitors find you, open the sidebar's **Overview** tab and choose **Copy to clipboard** in the **Peers** section. It copies a link that carries peer addresses along with the xite address.
 
@@ -340,7 +344,7 @@ When you change files that are already listed in `content.json`, the wrapper als
 
 **`onOpenWebsocket` never runs.** The page was opened outside the wrapper, for example straight from disk. Always open the xite through the node at `http://127.0.0.1:42222/<address>/`.
 
-**Signing fails with a private key error.** The node has no saved key for this xite, or the key belongs to a different address. See [Common publishing problems](publishing.md#common-publishing-problems).
+**Signing fails with a private key error.** Check that the publishing profile has the saved owner key and the original master seed. See [Common publishing problems](publishing.md#common-publishing-problems).
 
 **Visitors see an old version.** They receive the update when their node next reaches a peer that has it. Check that your node is online and that you published after signing.
 

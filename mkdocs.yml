@@ -1,7 +1,7 @@
 site_name: EpixNet Docs
 site_description: Documentation for EpixNet, the peer-to-peer web platform. Run a node, build xites, integrate Epix Chain, and develop with AI coding agents.
 site_author: EpixZone
-copyright: Released under the MIT License. Maintained by the EpixNet contributors.
+copyright: Maintained by the EpixNet contributors. <a href="https://github.com/EpixZone/EpixNetDocs/blob/main/LICENSE">Documentation license</a>
 
 repo_url: https://github.com/EpixZone/EpixNet
 repo_name: EpixZone/EpixNet
@@ -139,6 +139,7 @@ nav:
           - content.json: build/content-json.md
           - Database: build/database.md
           - Sign and publish: build/publishing.md
+          - Co-signers and directory access: build/signing-access.md
       - Data and users:
           - User content: build/user-content.md
           - Merger xites and hubs: build/merger-hubs.md
@@ -155,6 +156,7 @@ nav:
       - Overview: api/index.md
       - Wrapper commands: api/wrapper.md
       - Xite commands: api/xite.md
+      - EVX commands: api/evx.md
       - File commands: api/files.md
       - Database commands: api/database.md
       - Identity and crypto: api/identity.md

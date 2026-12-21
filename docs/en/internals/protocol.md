@@ -1,5 +1,5 @@
 ---
-description: The EpixNet peer wire protocol (EDX) as implemented in the Rust node. Framing, encryption, the handshake, every request and response, limits, and how peers find each other through trackers, the DHT, peer exchange and LAN discovery.
+description: The EDX2 peer protocol, hybrid Noise on direct and overlay links, request and response formats, EVX exchanges, user directory pages, limits and discovery.
 ---
 
 # Peer protocol
@@ -8,14 +8,14 @@ This page is a reference for the protocol EpixNet nodes speak to each other. It 
 
 The protocol is called EDX (Epix Data eXchange). It is the only peer protocol the node speaks. The message set lives in [`crates/epix-edx/src/msg.rs`](https://github.com/EpixZone/EpixNet/blob/main/crates/epix-edx/src/msg.rs), and that file is the authority if this page and the code ever disagree.
 
-!!! warning "Not compatible with the archived Python node"
-    The archived Python implementation used a msgpack request and response protocol. The Rust node no longer speaks it: a connection whose first byte is not the EDX magic is closed at once. The two implementations share content formats, not a wire. See [Python interoperability](python-interop.md) and the [comparison table](#legacy-protocol) at the end of this page.
+!!! warning "Upgrade both peers to EDX2"
+    The node rejects EDX1 and the archived Python msgpack protocol. It never retries a classical handshake. Coordinated upgrades include seeders, trackers that speak EDX, overlay nodes and mesh peers. Existing Xite addresses, files and `edx-node.key` remain usable. See [Python interoperability](python-interop.md) and the [comparison table](#legacy-protocol).
 
 ## Overview
 
 - **One protocol over every transport.** The same frames travel over clearnet TCP, Tor onion services, I2P and the Reticulum mesh. A transport only has to provide an ordered byte stream.
-- **Encoding.** Every frame is encoded with [postcard](https://docs.rs/postcard), a compact binary format. There is no JSON or msgpack on the peer wire.
-- **Encryption.** Clearnet TCP links always run inside a Noise tunnel. Overlay links (Tor, I2P, Reticulum) are already encrypted by their transport and skip that layer.
+- **Encoding.** [postcard](https://docs.rs/postcard) encodes the frames. Their payloads can include signed JSON manifests.
+- **Encryption.** Every peer link uses hybrid Noise, including connections inside Tor, I2P and Reticulum streams.
 - **Multiplexing.** Many requests share one connection. Each request picks a stream identifier and its response frames carry the same one.
 - **Verification is the receiver's job.** Signed manifests are checked by signature, file bytes are checked against BLAKE3 roots from a signed manifest, and discovery answers are only hints. A peer can withhold data or waste a request. It cannot make the node accept forged content.
 
@@ -58,32 +58,32 @@ Overlay listeners (the onion service, the I2P destination, mesh links) hand thei
 
 ### Magic
 
-Each side sends the 4-byte magic `EDX1` once, in the clear, before anything else. The dialer writes its magic and then reads the peer's. The acceptor reads first and then writes.
+Each side sends the four ASCII bytes `EDX2` once before the Noise handshake. The dialer writes its magic and then reads the peer's. The acceptor reads first and then writes.
 
-### Noise on clearnet
+### Hybrid Noise
 
-On a clearnet address the link then runs a Noise handshake. There is no negotiation and no fallback:
+The node uses a fixed suite. X25519 and ML-KEM-1024 both contribute to the session.
 
 | Property | Value |
 | --- | --- |
-| Pattern | `Noise_XX_25519_ChaChaPoly_BLAKE2s` |
-| Handshake messages | Three: `e`, then `e, ee, s, es`, then `s, se` |
+| Pattern | `Noise_XXhfs_25519+MLKEM1024_ChaChaPoly_BLAKE2s` |
+| Handshake messages | 1,600, 1,680 and 64 bytes, each prefixed by a two-byte little-endian length checked before reading the body |
 | Record format | A 2-byte little-endian length followed by the Noise ciphertext |
 | Plaintext per record | At most 60,000 bytes |
-| Static key | Generated per process. It is not the node's identity. |
+| Static key | Generated for each connection |
 
-The Noise static key only keys the tunnel. Identity comes from the channel binding in the handshake below. Peer links do not use TLS: clearnet links use Noise, and overlay links rely on the encryption of their transport.
+The [EDX2 implementation notes](https://github.com/EpixZone/EpixNet/blob/main/docs/edx-hybrid.md) describe the Noise adapter and its review status. The adapter uses standardized ML-KEM-1024. Draft Kyber peers cannot interoperate. [Channel binding](#channel-binding) authenticates the node inside the resulting tunnel.
 
 ### Overlay links
 
-On Tor, I2P and Reticulum links the two sides exchange the magic and start the multiplexed connection directly. The transport already encrypts the stream and authenticates the endpoint, so there is no Noise layer and no channel binding. Identity rests on the overlay endpoint plus the node key claimed in the handshake.
+Tor, I2P and Reticulum carry the same handshake and channel binding. The node derives a separate overlay identity from its persistent peer key and also uses it for connections through Tor exits in Tor mode `always`.
 
 !!! note "What encryption does and does not hide"
     Noise protects the contents of a clearnet link from observers on the path. It does not hide your IP address from the peer you are connected to, and it does not hide the fact that you are running EpixNet. See [Privacy and routing](../start/privacy.md).
 
 ## Framing and multiplexing
 
-Inside the tunnel (or directly on an overlay stream) every message is a frame:
+Inside the tunnel every message is a length-prefixed frame.
 
 ```text
 u32 little-endian length | postcard(Frame)
@@ -120,9 +120,9 @@ The first request on an accepted connection must be `Hello`. Nothing else is ans
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `net` | string | Network identifier. Must equal `epixnet-edx-1`. Connections to another network are refused. |
-| `node_pk` | bytes | The node's compressed secp256k1 public key (33 bytes). The node identity lives in the same key space as xite and chain addresses. |
-| `binding_sig` | bytes | On Noise links, a signature by `node_pk` over the channel binding (below). Empty on overlay links. |
+| `net` | string | Network identifier. Must equal `epixnet-edx-2`. |
+| `node_pk` | bytes | The node's compressed secp256k1 public key (33 bytes). |
+| `binding_sig` | bytes | The initiator's hybrid possession proof over this session's channel binding. |
 | `caps` | u32 | Capability flags. |
 | `listen` | list of addresses | Addresses the node can be dialed back on. An inbound connection arrives from an ephemeral port, so without this the receiver could never call back. |
 | `version` | string | The node's release version. Reporting only. Nothing is gated on it. |
@@ -131,22 +131,33 @@ The first request on an accepted connection must be `Hello`. Nothing else is ans
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `net` | string | Must equal `epixnet-edx-1`. |
+| `net` | string | Must equal `epixnet-edx-2`. |
 | `node_pk` | bytes | The responder's public key. |
-| `binding_sig` | bytes | The responder's channel-binding signature. Empty on overlay links. |
+| `binding_sig` | bytes | The responder's hybrid possession proof. |
 | `caps` | u32 | The responder's capability flags. |
 | `observed` | optional address | The dialer's address as the responder observed it. |
 | `version` | string | The responder's release version. |
 
 ### Channel binding
 
-On a Noise link, each side proves that it holds the private key for the `node_pk` it claims, and that the proof belongs to this session. The signed text is:
+Each side signs the same type of challenge with its secp256k1 and ML-DSA-65 keys. The exact challenge uses the lowercase hex of the 32-byte Noise handshake hash, decimal capability bits and the advertised version string. The separators below are single line feeds.
 
 ```text
-epix-edx-binding-v2:<role>:<hex of the 32-byte Noise handshake hash>
+epix-edx-binding-v3:<role>:<handshake hash>
+epixnet-edx-2
+<caps>
+<version>
 ```
 
-`<role>` is `initiator` for the dialer's `Hello` and `responder` for the acceptor's `HelloAck`. Because the role is part of the signed text, a responder cannot echo the dialer's own key and signature back and be accepted as that identity. Without proof of possession, a peer could claim another node's identity and its serving reputation.
+`<role>` is `initiator` for `Hello` and `responder` for `HelloAck`. The [possession proof](https://github.com/EpixZone/EpixNet/blob/main/crates/epix-edx/src/proof.rs) binds the challenge, proof domain, node account address and ML-DSA key. It concatenates three padded Base64 values in order, with no separators.
+
+| Field | ASCII bytes |
+| --- | --- |
+| Recoverable secp256k1 signature | 88 |
+| ML-DSA-65 public key | 2,604 |
+| ML-DSA-65 signature | 4,412 |
+
+The node tracks peer credit using the compressed node key together with a BLAKE2s digest of the verified ML-DSA key. A change to either key creates a different peer for accounting. The proof authenticates the key pair for the session. It makes no claim about who operates the endpoint.
 
 A `Hello` on the wrong network, with an unparsable key, or with a binding signature that does not verify gets an error response and the connection is closed.
 
@@ -159,6 +170,10 @@ A `Hello` on the wrong network, with an unparsable key, or with a binding signat
 | `CONTROL` | 2 | Serves the control plane: `UpdatesSince`, `Pex`, `GetTrackers`, `Kad`, `Announce`. A content-only node answers those with error 501. |
 | `RETRY_AFTER` | 3 | Understands the typed `Busy` response. A server sends `Busy` only to peers that advertised this bit. Others receive `Err` with code 429. |
 | `INLINE_MERGE` | 4 | Accepts signed merge-record envelopes in the `inline` field of `Update`. A sender leaves `inline` empty for a peer without this bit. |
+| `POOL_OBJECT` | 5 | With `INLINE_MERGE`, accepts a pool shard reference in an `Update`. |
+| `EVX_PING` | 6 | Understands EVX host challenges. Each target Xite controls whether it answers. |
+| `EVX_CONNECT` | 7 | Understands one-use EVX request channels. The bit reveals no guest list. |
+| `USER_PAGE` | 8 | Supports ordered pages of user manifest hints. `XID_PAGE` is the original name for this bit. |
 
 ### What a node advertises about itself
 
@@ -199,6 +214,8 @@ List signed files that changed since a point in time. This is how forum and soci
 | `since` | u64 | Unix time in seconds. |
 
 **Response:** `SignedList { entries }`, where each entry is `(inner_path, modified, size)`. Long lists are split across frames.
+
+For [Selective User Sync](edx.md#selective-user-sync), readers request specific directories with `GetSigned`. Mirrors use `ListXid` for paged discovery. A reader's `ListSigned` response does not expose its entire cache.
 
 #### 3. GetRange
 
@@ -280,6 +297,27 @@ Ask which of a list of encrypted shards the peer holds complete.
 
 **Response:** `ShardMask { bits }`, one bit per requested address in request order, least significant bit first within each byte.
 
+#### 17. ListXid
+
+Fetch one page of user manifests for `xite`. Both peers must advertise `USER_PAGE`. The wire name is retained for compatibility with the original xID implementation. A participating Xite decides which directories it serves.
+
+Send an empty string as `after` to begin. A `SignedList` reply contains up to 512 `(inner_path, modified, size)` entries in strictly increasing path order. The cursor and each path are limited to 512 bytes. Resume with the last path as the exclusive cursor. An empty page ends the sweep. A size of zero means unknown. Fetch the exact manifest with `GetSigned` and verify it against the Xite's signed rules before installing anything.
+
+### EVX requests
+
+#### 15. EvxPing
+
+Send a target Xite address and a fresh 32-byte nonce. A responding host returns a hybrid proof bound to the target and the nonce in `Payload`. A peer caching the Xite's files cannot establish that it holds the publisher keys.
+
+#### 16. EvxConnect
+
+The [EVX exchange](https://github.com/EpixZone/EpixNet/blob/main/crates/epix-edx/src/evx.rs) uses two packets for one request and response. A separate end-to-end `Noise_NNhfs_25519+MLKEM1024_ChaChaPoly_BLAKE2s` session uses the target address as its prologue.
+
+1. `Open { target, hello }` carries a 1,600-byte handshake message. The reply includes a 1,632-byte handshake response followed by the target's proof. The caller verifies this proof before disclosing the source.
+2. `Request { id, ciphertext }` identifies the session with 32 bytes. Inside the encrypted request, a legacy source uses its 43-byte ASCII address. A native source uses byte `0x01` followed by its 63-byte ASCII address. The source's proof and up to 2,800 application bytes follow. The encrypted reply also carries up to 2,800 application bytes plus its tag.
+
+For both EVX requests, the node checks a native Xite's two public keys against its address, even on first contact. A known enrolled root also pins its publisher key. A legacy address without an enrolled root relies on the classical address at first contact. Discovery alone does not enroll the publisher.
+
 ### Control requests
 
 These are served by nodes that advertise the `CONTROL` capability.
@@ -330,7 +368,7 @@ One tracker announce, encoded by `epix-discovery`. EDX treats the payload as opa
 | --- | --- | --- |
 | 0 | `HelloAck` | `Hello` |
 | 1 | `Signed { bytes }` | `GetSigned` |
-| 2 | `SignedList { entries }` | `ListSigned` |
+| 2 | `SignedList { entries }` | `ListSigned`, `ListXid` |
 | 3 | `Bitfield { size, runs }` | `GetBitfield` |
 | 4 | `XiteSummary { .. }` | `HasXite` |
 | 5 | `Many { items }` | `GetMany` |
@@ -339,7 +377,7 @@ One tracker announce, encoded by `epix-discovery`. EDX treats the payload as opa
 | 8 | `Updates { updates, head }` | `UpdatesSince` |
 | 9 | `Peers { peers }` | `Pex` |
 | 10 | `Trackers { trackers }` | `GetTrackers` |
-| 11 | `Payload { bytes }` | `Kad`, `Announce` |
+| 11 | `Payload { bytes }` | `Kad`, `Announce`, `EvxPing`, `EvxConnect` |
 | 12 | `ShardMask { bits }` | `HasShards` |
 | 13 | `Busy { retry_after_ms }` | Any request that is refused for now |
 
@@ -374,6 +412,8 @@ These are hard backstops enforced per request or per connection.
 | Concurrent `Update` applications per connection | 8 |
 | Range-encode threads in the whole process | 32 running. At most 96 serves are admitted at once, running plus queued. |
 | Assembled `GetSigned` body | 8 MiB |
+| User manifest fetched by Selective User Sync | 512 KiB |
+| `ListXid` page | 512 entries |
 
 A request that waits more than 15 seconds for a place in the global serve queue is refused with a retry hint instead of waiting without bound.
 
@@ -495,7 +535,7 @@ The archived Python node used a msgpack protocol with a `handshake` request and 
 
 | Legacy command | In the Rust node |
 | --- | --- |
-| `handshake` | `Hello` and `HelloAck`, after the magic and, on clearnet, the Noise handshake |
+| `handshake` | `Hello` and `HelloAck` after the EDX2 magic and hybrid Noise handshake on every transport |
 | `getFile`, `streamFile` | `GetRange` for verified ranges, `GetMany` for small whole objects, `GetSigned` for manifests |
 | `ping` | The `Ping` and `Pong` frames |
 | `pex` | `Pex` |

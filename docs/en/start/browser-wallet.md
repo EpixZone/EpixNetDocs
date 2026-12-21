@@ -47,7 +47,7 @@ You can also use the node with the browser you already have. The node serves its
 
 The system browser is the right choice for a headless server, a node reached over a LAN, or simple testing. EpixNet Browser needs the node's interface to listen on a loopback address, so a LAN-facing node must use a system browser or run headless.
 
-To choose, set **Browser for standalone node startup** on the [Config page](dashboard.md#the-config-page), or use the `--browser` flag or the `EPIX_BROWSER` setting described in [Running EpixNet](running.md). EpixNet never silently switches to a different browser, and none of these choices change your operating system's default browser.
+To choose, set **General → Browser on startup** on the [Config page](dashboard.md#the-config-page), or use the `--browser` flag or the `EPIX_BROWSER` setting described in [Running EpixNet](running.md). EpixNet never silently switches to a different browser, and none of these choices change your operating system's default browser.
 
 !!! warning "Node routing and browser routing are separate"
     The node's Tor setting controls the node's own connections to peers. It does not control what a system browser does with the pages you open. If you browse with a system browser, external content that a page loads travels however that browser is configured. See [Privacy and routing](privacy.md).
@@ -99,7 +99,7 @@ EpixNet uses two separate kinds of keys, kept in two different places.
 
 | | Node identity | Epix Wallet |
 | --- | --- | --- |
-| What it is | A master seed from which the node derives a signing key per xite | Your Epix Chain account keys |
+| What it is | A profile master seed, per-Xite identities and publisher credentials | Your Epix Chain account keys |
 | Used for | Signing what you post on xites, and signing xites you own | Paying fees, holding EPIX, owning `.epix` names |
 | Where it lives | The node's private data folder | The wallet's own storage in the browser profile |
 | How to back it up | [Backup and Restore](dashboard.md#backup-and-restore) in the Dashboard | The wallet's own backup and recovery options |
@@ -108,6 +108,12 @@ EpixNet uses two separate kinds of keys, kept in two different places.
     The Backup and Restore wizard covers node keys, settings, xites, and onion and I2P address keys. It does not include the wallet. Moving the node's data directory also leaves browser profiles and wallet storage in their original folder. Back up the wallet from inside the wallet.
 
 An [xID](xid.md) is what ties the two together: a `.epix` name owned by your wallet, with one or more node identities linked to it.
+
+### Publishing with a wallet
+
+Epix Chain accounts, linked identities and legacy Xites still use the 43-character address format. New Xites and clones use 63-character `epix1…` addresses. On a hybrid Xite the owner signs the root with both secp256k1 and ML-DSA-65. The two signatures count as one owner approval.
+
+An authorized Epix Wallet account can still co-sign toward a root quorum. For a developer who only needs to manage one directory, grant [directory publishing access](../build/signing-access.md) to the developer's own ML-DSA key. Keep the [owner keys](../build/publishing.md#owner-keys) and wallet recovery phrase private.
 
 ### Routing controls
 
@@ -195,7 +201,7 @@ Publishers should read [Publishing browser extensions](../build/extensions.md).
 | Ledger | Yes | No | No |
 | Tray and Open at Login | Yes | Not applicable | Not applicable |
 
-Release downloads exist for Windows, macOS, Linux, and Android. The iOS app is built from source for now, and mobile store releases are in preparation. See [Install EpixNet](install.md) for the per-platform guides.
+GitHub distributes desktop packages and an Android APK. Build the iOS target from source with Xcode. See [Install EpixNet](install.md) for the per-platform guides.
 
 ### The mobile apps
 
@@ -205,8 +211,10 @@ The Android and iOS apps look like a browser: an address bar with the Epix icon 
 - Tap the Epix icon to open the wallet. Press and hold it for more options.
 - The address bar shows the xite's name rather than the local address the node serves it from.
 - On Android, the controls sit at the bottom in portrait and at the top in landscape. To pin them, press and hold the Epix icon, choose **Browser controls**, and pick **Top**, **Bottom**, or **Automatic**.
+- Choose **Nearby mesh** to exchange Xite data over Bluetooth or supported Wi-Fi links. See [Nearby phones](privacy.md#nearby-phones).
+- Use [Background sync](dashboard.md#background-sync-on-phones) to request periodic checks. The OS can suspend the app. Keep it visible during an [interactive EVX session](../build/evx.md#interactive-sessions).
 
-A phone does not accept incoming connections from the open internet. It stays reachable to other peers through its Tor and I2P addresses when those are enabled.
+Browser routing, peer connections and EVX network permissions have different controls. Check the destinations in each EVX prompt. Allowing direct network access can reveal your IP even if the browser uses Tor.
 
 ## Related pages
 

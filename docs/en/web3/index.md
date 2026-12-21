@@ -80,18 +80,21 @@ An Epix Chain account is identified by 20 bytes derived from its public key. Tho
 
 They are the same account. Converting between them is a pure re-encoding and needs no network call. The chain uses coin type 60 and Ethereum style key derivation, so a wallet shows the same account under both spellings.
 
-EpixNet uses the same derivation for its own addresses: the Keccak-256 hash of the public key, last 20 bytes, bech32 with the `epix` prefix. That is why a xite address, a node identity address and a wallet account all look like `epix1...`. They are still different keys with different jobs:
+The `epix1` prefix is shared by several kinds of addresses. Check what the destination represents before converting it or offering a payment.
 
-| Address | Whose key | Where the key lives | Used for |
-| --- | --- | --- | --- |
-| Wallet account (`0x` or `epix1`) | The user's chain account | The wallet | Holding EPIX, paying fees, owning `.epix` names, calling contracts |
-| Xite address (`epix1`) | The xite owner | The owner's node | Signing the xite's `content.json` |
-| Identity address, also called auth address (`epix1`) | The visitor's node identity | The visitor's node | Signing that visitor's user content |
+| Address | Who controls it | Used for |
+| --- | --- | --- |
+| Wallet account (`0x` or 43-character `epix1`) | Wallet holder | Holding EPIX, paying fees, owning names and calling contracts |
+| Identity or auth address (43 characters) | Visitor’s node profile | Signing user content and linking to an xID |
+| Legacy xite address (43 characters) | Xite publisher | An existing xite, possibly with a pinned ML-DSA-65 key |
+| Native xite address (63 characters) | Xite publisher | A 32-byte commitment to both publisher keys, encoded with Bech32m |
 
-!!! warning "A wallet does not sign xite content"
-    Connecting a wallet gives your page a chain account. It does not give you the visitor's EpixNet identity, and the node's identity does not give you a wallet. [xID](xid.md) is the link between the two: a name owned by a wallet account, with one or more identity addresses linked to it.
+!!! warning "Use a wallet account for payments"
+    A native xite address has no equivalent 20-byte EVM account. Never trim it, pass it to an account converter or treat it as a payment recipient. Obtain the intended wallet address separately.
 
-For conversions in a page, you have three options:
+A wallet can approve a root as an [authorized co-signer](../build/signing-access.md#approve-a-root-update). Connecting a wallet does not select an EpixNet identity or supply the owner's two hybrid signatures. [xID](xid.md) links a name owned by a wallet account to one or more identity addresses.
+
+For **account** conversions in a page, you have three options.
 
 - The xID precompile accepts both spellings: `reverseResolve(address)` takes a `0x` address and `reverseResolveBech32(string)` takes an `epix1` string.
 - The xID manager xite carries a small dependency-free bech32 helper (`js/utils/Bech32.js` in the [EpixNet-xAuth repository](https://github.com/EpixZone/EpixNet-xAuth)) with `evmToBech32` and `bech32ToEvm`.

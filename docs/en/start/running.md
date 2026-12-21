@@ -67,10 +67,10 @@ When `epix-server` starts without an action, it decides which browser to open. T
 
 1. The `--browser epix` or `--browser system` flag (`--browser=system` also works).
 2. The `EPIX_BROWSER` environment variable, set to `epix` or `system`.
-3. The saved setting **Browser for standalone node startup** on the Config page.
+3. The saved setting **General → Browser on startup** in Config.
 4. The default, `epix`.
 
-Two things turn browser opening off entirely, whatever the choice above: `EPIX_HEADLESS=1`, and clearing **Open browser on standalone node startup** on the Config page.
+To run without opening a browser, set `EPIX_HEADLESS=1` or choose **No browser** under **General → Browser on startup**.
 
 Any value other than `epix` or `system` is an error, as is an option `epix-server` does not know: startup stops with a message instead of guessing.
 
@@ -90,7 +90,6 @@ A few rules to keep in mind:
 - These settings never change your operating system's default browser.
 - EpixNet Browser requires a loopback dashboard address. With a LAN-facing bind such as `EPIX_UI_ADDR=0.0.0.0:42222`, use `--browser system` or `EPIX_HEADLESS=1`.
 - Startup reads the saved choices from the current data folder before it applies a queued restore or data folder move. Browser preferences that arrive with that operation take effect on the following launch.
-- Releases v0.6.4 and earlier always use the system browser and do not support `--browser`. Omit the flag there.
 
 ## Open a xite by name { #open-a-xite }
 
@@ -112,6 +111,8 @@ A target can be any of these:
 | An `http://` or `https://` URL whose host is a xite | `https://talk.epix/` |
 
 With no target, the node opens the Dashboard by its address, so a normal start does not depend on name resolution. `.epix` names are resolved through Epix Chain (see [xID names and identity](xid.md)).
+
+Use the full `epix1…` address, including all 63 characters for a [new hybrid Xite](how-it-works.md#addresses-and-keys). Old 43-character Xite addresses still work. The node enables private channels on a fresh profile and adds the xID directory once an identity is linked. Epix Mail is a separate, optional Xite.
 
 `epix-server` accepts one target only. Anything that is not an option or an [action name](#command-line-actions) is treated as a target.
 
@@ -193,7 +194,7 @@ Set these before you start EpixNet to change how it runs.
 
 !!! warning "What the Tor modes mean"
 
-    `enable` reaches `.onion` peers over Tor and connects to every other peer directly, so those peers and trackers see your IP address. `always` requires Tor for the node's peer traffic. Browser and wallet traffic have separate routing controls. None of these modes guarantees anonymity. Read [Privacy and routing](privacy.md) before relying on one.
+    `enable` reaches `.onion` peers over Tor and dials clearnet peers and trackers directly, exposing your IP. `always` restricts node peer traffic to Tor and I2P. Browser and wallet traffic have separate routing controls. None of these modes guarantees anonymity. Read [Privacy and routing](privacy.md) before relying on one.
 
 ### Logging and diagnostics
 
@@ -204,7 +205,7 @@ Set these before you start EpixNet to change how it runs.
 | `EPIX_TRACE_CLONE` | Set to any value to print timing lines while a xite is being cloned. |
 | `EPIX_LOCK_WATCHDOG` | The node aborts itself if it detects that it has been frozen for about two minutes, so a supervisor can restart it. Set this to `log` to keep the warnings but never abort. |
 
-The standalone node also writes its node log to `debug.log` in the data folder. When that file is larger than 8 MiB at startup it is renamed to `debug.log.old` and a new one is started. The **Level of logging to file** setting on the Config page controls how much goes into it.
+The standalone node also writes its node log to `debug.log` in the data folder. When that file is larger than 8 MiB at startup it is renamed to `debug.log.old` and a new one is started. The **General → Log level** setting on the Config page controls how much goes into it.
 
 ### Desktop launcher
 
@@ -235,7 +236,7 @@ Most day-to-day settings live on the Config page, not in environment variables. 
 
 | Port | Used for | Listens on | Change it with |
 | --- | --- | --- | --- |
-| `42222` | Dashboard and xite pages (the UI server) | loopback by default | `EPIX_UI_ADDR`, or **Desktop dashboard port** on the Config page |
+| `42222` | Dashboard and xite pages (the UI server) | loopback by default | `EPIX_UI_ADDR`, or **General → Dashboard port** on the Config page |
 | `26552` | File server: connections from other peers, used for seeding | all interfaces (loopback only in Tor `always` mode) | **File server port** on the Config page (`fileserver_port`) |
 | `42322` | Local Tor SOCKS proxy | loopback | selected automatically |
 | `42422` | EpixNet Browser's xite HTTP proxy | loopback | selected automatically |
@@ -250,7 +251,7 @@ Any other dashboard port you configure is treated as fixed. If it is not availab
 **Choosing a dashboard port.** These are checked in order:
 
 1. `EPIX_UI_ADDR`, which sets both the address and the port.
-2. `"ui_port": 44990` in `<data folder>/private/config.json`, or **Desktop dashboard port** on the Config page. Restart to apply. Numeric strings such as `"44990"` also work. The key is `ui_port`; `uiport` is not a setting.
+2. `"ui_port": 44990` in `<data folder>/private/config.json`, or **General → Dashboard port** on the Config page. Restart to apply. Numeric strings such as `"44990"` also work. The key is `ui_port`; `uiport` is not a setting.
 3. The `ui_ip` and `ui_port` keys of a legacy `epixnet.conf` (see [Python interoperability](../internals/python-interop.md)).
 4. The default, `127.0.0.1:42222`.
 
@@ -272,12 +273,16 @@ EpixNet keeps your xites, keys and settings in one folder:
 | macOS | `~/Library/Application Support/EpixNet` |
 | Linux | `~/.local/share/EpixNet`, or `$XDG_DATA_HOME/EpixNet` when that variable is set |
 
-A few files in it are useful to know:
+[Windows Portable](install-windows.md#portable) keeps the profile beside the executable in `Data`. A [portable AppImage](install-linux.md#keep-appimage-data-on-the-same-drive) uses an adjacent `.home` directory as its home.
+
+A few files in it are useful to know.
 
 | Path | Purpose |
 | --- | --- |
 | `data/` | One folder per xite, named by its address. |
 | `private/` | Node identities, keys and `config.json`. Never share this folder. |
+| `private/evx/` | [EVX](../build/evx.md) grants, execution history and private workspaces |
+| `private/channels/` | Private channel state and local message indexes |
 | `ui_port` | The dashboard port selected at the last start. |
 | `debug.log` | The standalone node's log file. |
 | `log/epix-browser.log` | EpixNet Browser's log on Windows when it is started from a shortcut. |
@@ -338,7 +343,7 @@ From a terminal:
 epix-server --version
 ```
 
-This prints `epix-server` followed by the version, for example `epix-server 0.6.8`. `-V` does the same.
+This prints `epix-server` followed by the version. `-V` does the same. When diagnosing a stalled download, confirm both peers support [EDX2](how-it-works.md#how-files-move-edx). Older EDX1 peers cannot exchange files with EDX2 nodes.
 
 In a running node:
 
@@ -373,10 +378,10 @@ Actions work on the same data folder as the node, chosen the same way (including
 
 | Action | Node running | Node stopped |
 | --- | --- | --- |
-| `siteSign`, `sitePublish`, `siteList`, `siteDelete`, `siteDownload`, `siteSignMessage` | Runs through the node | Runs offline |
+| `siteSign`, `sitePublish`, `siteList`, `siteDelete`, `siteDownload`, `siteSignMessage`, `siteSignHybridMessage`, `cryptHybridSign` | Runs through the node | Runs offline |
 | `siteCreate`, `siteVerify`, `dbRebuild`, `dbQuery`, `importBundle` | Fails: stop the node first | Runs offline |
 | `siteCmd` | Runs through the node | Fails: needs a running node |
-| `crypt*`, `peerPing` | No data folder needed | No data folder needed |
+| `cryptSign`, `cryptVerify`, `cryptGetPrivatekey`, `cryptPrivatekeyToAddress`, `cryptHybridVerify`, `peerPing` | No data folder needed | No data folder needed |
 
 Windows has no admin socket, so every data folder action takes the offline path there. Stop the node before you run one, and note that `siteCmd` is not available.
 
@@ -384,8 +389,8 @@ Windows has no admin socket, so every data folder action takes the offline path 
 
 | Action | What it does |
 | --- | --- |
-| `siteCreate` | Creates a new xite and prints its private key, its address and the folder it was created in. |
-| `siteSign <address> [privatekey] [inner_path] [--full] [--keep-missing]` | Signs the xite after you edit its files. |
+| `siteCreate` | Creates a hybrid Xite and prints the private owner key, the 63-character address and the folder. Protect the terminal output. |
+| `siteSign <address> [privatekey] [inner_path] [--full] [--keep-missing] [--hybrid]` | Signs the xite after you edit its files. |
 | `sitePublish <address> [inner_path]` | Pushes the already signed `content.json` to peers. |
 | `siteVerify <address>` | Checks every declared file against the signed `content.json`. |
 
@@ -396,11 +401,9 @@ epix-server siteVerify <address>
 epix-server sitePublish <address>
 ```
 
-Details:
-
-- `siteCreate` saves the new private key in your data folder as well as printing it. Save the printed key somewhere safe: it is required to modify the xite.
-- `siteSign` uses the key saved at `siteCreate` when you do not pass one. `inner_path` defaults to `content.json`; give another path to sign a different content file, such as a user's content file. To pass an `inner_path` without a key, put an empty string (`""`) in the key position.
-- Offline `siteCreate` and `siteSign` work in a data folder that a node has already used. On EpixNet v0.6.8 they fail there with `Could not commit signed root`, and `siteCreate` leaves an unsigned stub xite behind, so on that release create the xite from the Dashboard, or sign with the node running.
+- Back up the owner key, the publishing profile's master seed and the signed root before publishing. The printed private key alone cannot restore both signing keys. See [Owner keys](../build/publishing.md#owner-keys).
+- `siteSign` uses the saved owner key for `content.json`. For a protected include, use `epix-server siteSign "$ADDRESS" stored assets/content.json`. For a user manifest with no explicit key, pass `""` in the key position. Avoid putting private keys in shell history.
+- `--hybrid` enrolls an existing 43-character Xite with a single required approval. Apply it only to the root. Enrollment is permanent once signed, including when publication fails. Use `sitePublish` to retry. New Xites already require both signatures.
 - `--full` hashes every file again instead of trusting the sign cache. `--keep-missing` keeps declared optional files whose file is gone from disk; by default they are removed from the manifest.
 - You do not need to stop the node to sign. When a node is running, `siteSign` asks that node to do the signing, so its content store registers the new version and peers can fetch it straight away.
 - `sitePublish` does not sign. Run `siteSign` first. With the node stopped it can only dial clearnet peers directly, and it reports an error when no peer is reachable; the update then spreads on the next sync.
@@ -408,7 +411,7 @@ Details:
 
 !!! danger "Private keys on the command line"
 
-    Anything you type as an argument is stored in your shell history and is visible to other processes on the machine while the command runs. Prefer the saved key, which needs no argument. Whoever holds a xite's private key controls the xite.
+    Command arguments can appear in shell history and process listings. Use the saved key when possible. Protect both the private key and the publishing profile's master seed.
 
 The full authoring workflow, including the Dashboard and sidebar route, is in [Quick start](../build/quickstart.md) and [Signing and publishing](../build/publishing.md).
 
@@ -465,7 +468,16 @@ The `crypt*` actions are pure key operations. They read nothing from the data fo
 | `cryptGetPrivatekey <master_seed> [index]` | Derives the private key at `index` (default `0`) from a 64-character master seed. |
 | `cryptPrivatekeyToAddress <privatekey>` | Prints the address that belongs to a private key. |
 
-To prove that you control a xite's address, for example to answer an ownership challenge, sign a message as the xite:
+For a hybrid ownership challenge, use `siteSignHybridMessage`. Set `XITE` to the canonical Xite address and `CHALLENGE` to a fresh one-time challenge from the verifier. The verifier needs a trusted publisher fingerprint (`OWNER_PIN`) obtained independently.
+
+```sh
+epix-server siteSignHybridMessage "$XITE" listing "$CHALLENGE" > owner.json
+epix-server cryptHybridVerify "$XITE" "$XITE" publisher listing "$CHALLENGE" "$OWNER_PIN" owner.json
+```
+
+For a linked identity, select the xID on that Xite and use `cryptHybridSign <xite> <purpose> <message>`. Verify with the expected identity address, the role `identity` and its corresponding fingerprint. The [hybrid credential guide](https://github.com/EpixZone/EpixNet/blob/main/docs/hybrid-app-api.md) explains both roles and the proof format.
+
+For a classical proof on a legacy 43-character Xite only, use the following command.
 
 ```text
 epix-server siteSignMessage <address> [message]
