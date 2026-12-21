@@ -26,7 +26,7 @@ The iframe's origin depends on how the user reaches the node. Your xite does not
 | How the xite is opened | Page origin | `allow-same-origin` | Browser storage |
 | --- | --- | --- | --- |
 | EpixNet Browser (host mode) | Its own content host, for example `https://talk.content.epix/`, separate from the wrapper at `https://talk.epix/` | Yes | Available, scoped to that xite |
-| A regular browser on the same machine, through `127.0.0.1`, `localhost` or `::1` | `http://epix-<address>.localhost:<port>/`, one per xite | Yes | Available, scoped to that xite and node port |
+| A regular browser on the same machine, through `127.0.0.1`, `localhost` or `::1` | `http://epix-<address>.localhost:<port>/` for legacy addresses or `http://<address>.localhost:<port>/` for native addresses, one per xite | Yes | Available, scoped to that xite and node port |
 | A LAN address or a public gateway (path mode) | Opaque (`null`) | No | Not available |
 
 In the first two modes the page has a real origin that is still not the wrapper's and not another xite's. In path mode on a shared host there is no separate host to give each xite, so the iframe's `sandbox` attribute omits `allow-same-origin` and the page runs in an opaque origin.

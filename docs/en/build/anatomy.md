@@ -64,7 +64,7 @@ How isolated the page's own origin is depends on how the visitor reaches the nod
 | Access | Wrapper URL | Your page's origin | Browser storage for the page |
 | --- | --- | --- | --- |
 | EpixNet Browser (host mode) | `https://<name>.epix/` | `https://<name>.content.epix/`, a real origin for this xite | `localStorage`, IndexedDB and service workers work, scoped to the xite |
-| Local node on loopback | `http://127.0.0.1:42222/<address>/` | `http://epix-<address>.localhost:<port>/`, a real origin for this xite | Works, scoped to the xite and this node |
+| Local node on loopback | `http://127.0.0.1:42222/<address>/` | `http://epix-<address>.localhost:<port>/` for legacy addresses or `http://<address>.localhost:<port>/` for native addresses, a real origin for this xite | Works, scoped to the xite and this node |
 | LAN address or public gateway | `http://<host>/<address>/` | Opaque (`null`) origin | Not available |
 
 Write for the most restrictive row and your xite works in all three. The details and the security reasoning are in [The wrapper sandbox](sandbox.md).

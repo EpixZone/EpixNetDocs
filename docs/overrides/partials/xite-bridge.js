@@ -304,7 +304,7 @@
      stay on the first page. In path mode (the node address plus the xite
      address as the first path segment) mirror the current page into it.
      On .epix content hosts only the #fragment is mirrored. */
-  var pathMode = opaque || /^epix-[a-z0-9]+\.localhost$/.test(window.location.hostname);
+  var pathMode = opaque || /^(?:epix-epix1[023456789acdefghjklmnpqrstuvwxyz]{38}|epix1[023456789acdefghjklmnpqrstuvwxyz]{58})\.localhost$/.test(window.location.hostname);
   var syncAddress = function () {
     if (document.title) cmd("wrapperSetTitle", document.title);
     if (pathMode) {

@@ -369,6 +369,7 @@ Look up a command by name and follow its link for the full access rules. The per
 | `hybridRecipient` | Create a signed credential for receiving encrypted data. | None (identity needed) | [Identity](identity.md#hybridrecipient) |
 | `hybridSign` | Sign an identity challenge. | None (user confirms) | [Identity](identity.md#hybridsign) |
 | `hybridVerify` | Verify a proof against a trusted fingerprint. | None | [Identity](identity.md#hybridverify) |
+| `hybridVerifyPublisher` | Verify another native Xite's publisher proof. | None | [Identity](identity.md#hybridverifypublisher) |
 | `identityDiscover` | Find xID names the chain links to the user's addresses. | `ADMIN` | [Identity](identity.md#identitydiscover) |
 | `identityLinkComplete` | Record an identity once the chain shows it linked. | None | [Identity](identity.md#identitylinkcomplete) |
 | `identityLinkProof` | Create a proof for linking a held identity. | xID manager or `ADMIN` | [Identity](identity.md#identitylinkproof) |

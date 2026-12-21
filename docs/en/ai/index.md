@@ -295,7 +295,7 @@ The two `db rebuild` messages are logged at the debug level (the `Database build
 
 A browser check catches what tests cannot: a missing file, a script that throws on load, a layout that collapses. Two things are specific to EpixNet.
 
-**The xite runs inside the wrapper's iframe.** The page at `http://127.0.0.1:42222/<address>/` is the wrapper, a page the node serves. Your `index.html` is loaded in the iframe with the id `inner-iframe`. On a local node that iframe has its own origin (`http://epix-<address>.localhost:<port>/`), so a script evaluated in the top page cannot reach into it. Use the frame support of your automation tool. The node's own browser tests use Playwright's `frameLocator("#inner-iframe")`.
+**The xite runs inside the wrapper's iframe.** The page at `http://127.0.0.1:42222/<address>/` is the wrapper, a page the node serves. Your `index.html` is loaded in the iframe with the id `inner-iframe`. On a local node that iframe has its own origin (`http://epix-<address>.localhost:<port>/` for legacy addresses or `http://<address>.localhost:<port>/` for native addresses), so a script evaluated in the top page cannot reach into it. Use the frame support of your automation tool. The node's own browser tests use Playwright's `frameLocator("#inner-iframe")`.
 
 **The page is ready after its first commands answer, not at the load event.** Wait for something your page renders once it has data.
 

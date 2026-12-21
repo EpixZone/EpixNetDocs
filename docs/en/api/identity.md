@@ -571,6 +571,22 @@ if (valid !== true) throw new Error("Invalid identity proof.");
 - **Publisher proof.** Use `role: "publisher"` and the canonical Xite address as `signer`, including the full 63 characters for a native Xite. Obtain the proof with [siteSignHybridMessage](admin.md#sitesignhybridmessage). The verified root's `epix_publisher.ml_dsa_65` field supplies the Base64 public key.
 - **Key continuity.** Obtain the expected fingerprint through a trusted channel or signed directory. Keep it with the Xite, role and signer. Reject changes until independently verified. Copying `expected_fingerprint` from the reply being checked would let the respondent choose the trusted key. An application's identity pin is separate from the device pin used by [private channels](../internals/channels-crypto.md#identity-keys-and-bundles).
 
+### hybridVerifyPublisher
+
+A directory can verify control of another native Xite without downloading it. This requires [EpixNet support for publisher verification](https://github.com/EpixZone/EpixNet/pull/888). Use the full 63-character address from the listing. Reconstruct the challenge from the directory, listing and claimant. Obtain the proof with [siteSignHybridMessage](admin.md#sitesignhybridmessage) using the same purpose and message.
+
+```js
+const verified = await epixFrame.cmd("hybridVerifyPublisher", {
+  address: listingAddress,
+  purpose: "listing",
+  message: challenge,
+  proof: packet.proof
+});
+if (verified !== true) throw new Error("Could not verify the publisher.");
+```
+
+The node checks both signatures and matches the publisher keys to the supplied address. Treat an unsupported command or any error as a failed check. For credentials scoped to the current Xite, including hybrid proofs from a 43-character publisher, use [hybridVerify](#hybridverify) with a trusted fingerprint.
+
 ### hybridRecipient
 
 The recipient calls `await epixFrame.cmd("hybridRecipient", {})` and shares the returned `encryption_key` and `proof` with the sender. The proof binds this X-Wing public key to the selected identity in a dedicated recipient role. The returned `fingerprint` identifies the same application signing key as `hybridSign`.
