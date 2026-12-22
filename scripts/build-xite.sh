@@ -14,25 +14,24 @@ if [ ! -f "$XITE_DIR/content.json" ]; then
   exit 1
 fi
 
+# Resolve relative destinations from the caller's directory before changing it.
+XITE_DIR=$(cd -- "$XITE_DIR" && pwd -P)
 cd "$(dirname "$0")/.."
-NO_MKDOCS_2_WARNING=1 mkdocs build --strict --clean
+STAGE=$(mktemp -d)
+trap 'rm -rf -- "$STAGE"' EXIT
+NO_MKDOCS_2_WARNING=1 mkdocs build --strict --site-dir "$STAGE"
 
-# Left out of the xite to keep it small for the peers that seed it:
-#  - source maps (debugging aids for the theme, about 1.3 MB)
-#  - search stemmers for languages other than English (about 1 MB)
-#  - sitemaps, which only matter on the public web
-#  - partials/, theme override sources that the theme already inlines
-# content.json and the signer's cache are protected; anything else in the
-# folder that is not part of the build, excluded files included, is removed.
-rsync -a --delete --delete-excluded \
-  --filter='P /content.json' \
-  --filter='P /.sign-cache.json' \
-  --exclude='*.map' \
-  --exclude='/assets/javascripts/lunr/' \
-  --exclude='/sitemap.xml' \
-  --exclude='/sitemap.xml.gz' \
-  --exclude='/partials/' \
-  site/ "$XITE_DIR"/
+# Strip web-only output before mirroring. macOS openrsync can delete even
+# protected files with --delete-excluded. Plain exclusions protect the
+# destination's signing files from both replacement and deletion.
+find "$STAGE" -type f -name '*.map' -delete
+rm -rf -- "$STAGE/assets/javascripts/lunr" "$STAGE/partials"
+rm -f -- "$STAGE/sitemap.xml" "$STAGE/sitemap.xml.gz"
+rsync -a --delete \
+  --exclude='/content.json' \
+  --exclude='/.sign-cache.json' \
+  --exclude='/.git' \
+  "$STAGE/" "$XITE_DIR/"
 
 echo "Copied the build to $XITE_DIR"
 echo "Next: open the xite in EpixNet, review it, then Sign & Publish from the sidebar."

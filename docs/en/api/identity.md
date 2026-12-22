@@ -74,7 +74,7 @@ Returns the identity the page's xite uses, and whether it inherits the default.
 
 **Permission:** none
 
-A page sees only the identity in effect for its own xite: one row, or none when the visitor browses the xite anonymously. It is not told which identity is the node-wide default, and `unlinked` is empty. Showing every xite all of a person's identities would let any xite link those personas, because xID content is public on every hub. The full list goes only to xites the visitor granted `ADMIN` or `CHANNELS`, to Epix Mail and to the xID manager xite. To let the visitor switch identities, open the node's picker with [`certXid`](#certxid).
+A page sees only the identity in effect for its own xite: one row, or none when the visitor browses the xite anonymously. It is not told which identity is the node-wide default, and `unlinked` is empty. Showing every xite all of a person's identities would let any xite link those personas, because xID content is public on every hub. The full list goes only to xites the visitor granted `ADMIN`, to Epix Mail and to the xID manager xite. The `PRIVATE_CHANNELS` permission only covers the selected identity. To let the visitor switch identities, open the node's picker with [`certXid`](#certxid).
 
 No parameters.
 
@@ -164,9 +164,9 @@ The node checks each address in turn: the master address, every identity address
 
 ### identityRlnCommitment
 
-Returns the anonymous mail membership (RLN commitment) of an identity this node holds. The xID manager xite asks for it before it links the identity and passes it in the same `linkIdentity` transaction, so the identity can post to pools whose members come from the chain.
+Returns the rate limit nullifier (RLN) commitment of an identity this node holds. The xID manager xite asks for it before it links the identity and passes it in the same `linkIdentity` transaction, so the identity can post to pools whose members come from the chain.
 
-**Permission:** the xID manager xite, Epix Mail, or a xite with `ADMIN` or `CHANNELS`. The commitment ties an identity address to its anonymous posting key.
+**Permission:** the xID manager xite, Epix Mail, or a xite with `ADMIN`. The commitment ties an identity address to its anonymous posting key.
 
 | Parameter | Type | Meaning |
 | --- | --- | --- |
@@ -210,6 +210,24 @@ Notes:
 
 - The node skips addresses the chain already links to a name. That check is limited to 8 seconds.
 - The node remembers one link in progress at a time. Starting another link, or opening the `certXid` picker, replaces it. `xidInvalidateCache` completes a link in progress only within 30 minutes of its start.
+
+### identityLinkProof
+
+The xID manager requests a signature showing that a locally held identity agrees to a specific link on EpixChain. The command is restricted to the canonical xID manager, `ADMIN` and trusted operator sessions. Ordinary Xites should use [certXid](#certxid) to open the picker.
+
+Pass one object. The chain ID is the Cosmos chain ID, such as `epix_1916-1` on mainnet. Use the owner's Bech32 account address, the linked device address and separate name and TLD fields.
+
+```js
+const linkProof = await epixFrame.cmd("identityLinkProof", {
+  auth_address: deviceAddress,
+  chain_id: cosmosChainId,
+  name: "alice",
+  tld: "epix",
+  owner: ownerBech32
+});
+```
+
+Returns `{auth_address, signature}`. Decode the Base64 signature into bytes for [linkIdentity](../web3/xid.md#write-functions). The proof authorizes the link only. The name owner must still approve the transaction, and the node must verify the active link before using the identity. This is separate from an [application challenge](#hybridsign).
 
 ### identityLinkComplete
 
@@ -316,7 +334,7 @@ epixFrame.cmd("certAdd", {}).catch(function (result) {
 
 Marks a certificate signature as bad. From then on the node rejects any incoming user `content.json` whose `cert_sign` field equals that value.
 
-**Permission:** none
+Requires `ADMIN`.
 
 | Parameter | Type | Required | Description |
 | --- | --- | --- | --- |
@@ -350,7 +368,7 @@ Reverse-resolves an identity address to the xID name it is linked to. A dotted v
 | --- | --- | --- | --- |
 | `address` | string | yes | An `epix1` identity address or a dotted name (position 0, or the `address` or `peer_address` key). |
 
-**Returns:** `null` when nothing is registered or linked. Otherwise:
+A `null` result can mean no registration, no link or a lookup that could not complete. A successful result has the following fields.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
@@ -406,7 +424,7 @@ var authors = ["alice.epix", "bob.epix", "epix1..."];
 var byKey = await epixFrame.xidResolveBatch(authors);
 authors.forEach(function (key) {
   var info = byKey[key];
-  console.log(key, info ? info.bio : "(not registered)");
+  console.log(key, info ? info.bio : "(not resolved)");
 });
 ```
 
@@ -514,9 +532,94 @@ console.log(global.use_system_theme);
 
 Writing it is [`userSetGlobalSettings`](admin.md#usersetglobalsettings), an `ADMIN` command.
 
+## Hybrid credentials
+
+Use these commands to sign an application challenge or encrypt a single message. The node derives separate signing and encryption keys for the selected identity on the canonical Xite. For ongoing conversations, use [private channels](messaging.md#channel-commands). For offline groups without an xID, use [local profiles](messaging.md#local-profile-commands).
+
+Pass one object per call through the Xite's own wrapper. Select a linked identity with [certXid](#certxid) before signing, creating a recipient credential or decrypting. Private key operations require a local session. A public gateway or a request through `as` cannot act on the user's behalf. Treat a missing command, rejected call or invalid proof as a failure when hybrid protection is required.
+
+### hybridSign
+
+Requests a signature from the selected identity. The wrapper asks the user to approve the Xite, signer, purpose and exact message. A declined request fails. Use 1–64 ASCII letters, digits or `_.-/` for `purpose` and 1–4,096 UTF-8 bytes for `message`.
+
+```js
+const reply = await epixFrame.cmd("hybridSign", {
+  purpose: "login",
+  message: challenge
+});
+```
+
+The result has a `proof` and a `fingerprint`. The proof binds both signatures (secp256k1 and ML-DSA-65) to the Xite, role, signer, purpose, public key and message. The fingerprint is the lowercase hexadecimal SHA-256 digest of the **decoded** ML-DSA-65 public key.
+
+### hybridVerify
+
+Verify the original proof against the expected values. The node supplies the canonical Xite from the current session. For login, the verifier should issue an unpredictable challenge, enforce an expiry and consume it once on success. Perform the check at the point that grants access.
+
+```js
+const valid = await epixFrame.cmd("hybridVerify", {
+  signer: expectedAuthAddress,
+  expected_fingerprint: trustedPin,
+  role: "identity",
+  purpose: "login",
+  message: challenge,
+  proof: reply.proof
+});
+if (valid !== true) throw new Error("Invalid identity proof.");
+```
+
+- **Identity proof.** Use the expected auth address. Verify the active xID link separately if access depends on a name.
+- **Publisher proof.** Use `role: "publisher"` and the canonical Xite address as `signer`, including the full 63 characters for a native Xite. Obtain the proof with [siteSignHybridMessage](admin.md#sitesignhybridmessage). The verified root's `epix_publisher.ml_dsa_65` field supplies the Base64 public key.
+- **Key continuity.** Obtain the expected fingerprint through a trusted channel or signed directory. Keep it with the Xite, role and signer. Reject changes until independently verified. Copying `expected_fingerprint` from the reply being checked would let the respondent choose the trusted key. An application's identity pin is separate from the device pin used by [private channels](../internals/channels-crypto.md#identity-keys-and-bundles).
+
+### hybridVerifyPublisher
+
+A directory can verify control of another native Xite without downloading it. This requires [EpixNet support for publisher verification](https://github.com/EpixZone/EpixNet/pull/888). Use the full 63-character address from the listing. Reconstruct the challenge from the directory, listing and claimant. Obtain the proof with [siteSignHybridMessage](admin.md#sitesignhybridmessage) using the same purpose and message.
+
+```js
+const verified = await epixFrame.cmd("hybridVerifyPublisher", {
+  address: listingAddress,
+  purpose: "listing",
+  message: challenge,
+  proof: packet.proof
+});
+if (verified !== true) throw new Error("Could not verify the publisher.");
+```
+
+The node checks both signatures and matches the publisher keys to the supplied address. Treat an unsupported command or any error as a failed check. For credentials scoped to the current Xite, including hybrid proofs from a 43-character publisher, use [hybridVerify](#hybridverify) with a trusted fingerprint.
+
+### hybridRecipient
+
+The recipient calls `await epixFrame.cmd("hybridRecipient", {})` and shares the returned `encryption_key` and `proof` with the sender. The proof binds this X-Wing public key to the selected identity in a dedicated recipient role. The returned `fingerprint` identifies the same application signing key as `hybridSign`.
+
+### hybridEncrypt
+
+The sender checks the credential and encrypts for that recipient in one call. Supply the independently trusted **recipient's application identity** fingerprint and the expected auth address.
+
+```js
+const ciphertext = await epixFrame.cmd("hybridEncrypt", {
+  signer: recipientAuthAddress,
+  expected_fingerprint: trustedRecipientPin,
+  encryption_key: credential.encryption_key,
+  proof: credential.proof,
+  message: "Your invitation"
+});
+```
+
+The result is a Base64 string. The envelope uses X-Wing (X25519 and ML-KEM-768), HKDF-SHA-256 and ChaCha20-Poly1305. The limit is 256 KiB of UTF-8 plaintext. The envelope binds the Xite and recipient. It provides neither sender authentication nor forward secrecy.
+
+### hybridDecrypt
+
+On the same Xite, using the recipient's identity, pass the ciphertext to recover the UTF-8 text.
+
+```js
+const text = await epixFrame.cmd("hybridDecrypt", { ciphertext });
+```
+
+Wrong scope, altered ciphertext and invalid encoding fail the operation. See the [application credential reference](https://github.com/EpixZone/EpixNet/blob/main/docs/hybrid-app-api.md) for operator commands.
+
 ## Encryption
 
-The node offers two building blocks, compatible with the archived Python implementation:
+The following classical commands support existing ECIES and AES data. For new messages with a pinned recipient key, see [hybridEncrypt](#hybridencrypt).
 
 - **ECIES** on secp256k1: encrypt to a public key, decrypt with the matching private key. Each blob is AES-256-CBC encrypted and authenticated with HMAC-SHA256.
 - **AES-256-CBC** with PKCS#7 padding and a key you manage. These commands do not authenticate the ciphertext.
@@ -649,7 +752,7 @@ Notes:
 
 ## Signatures and keys
 
-Signatures use recoverable ECDSA on secp256k1 over the text in Bitcoin "signed message" form (double SHA-256), the same format as the archived Python node. A signature is 65 bytes in base64, 88 characters. An `epix1` address is derived from the public key, so a signature is checked against an address rather than a public key.
+The classical `ecdsaSign` and `ecdsaVerify` commands use recoverable ECDSA on secp256k1 over the text in Bitcoin "signed message" form (double SHA-256), the same format as the archived Python node. A signature is 65 bytes in base64, 88 characters. An `epix1` address is derived from the public key, so a signature is checked against an address rather than a public key.
 
 ### ecdsaSign
 
@@ -745,6 +848,16 @@ var address = await epixFrame.pubToAddr(base64ToHex(publicKeyBase64));
 
 Errors: `eccPubToAddr: publickey` when it is missing, and an error for a value that is not hex or not a valid key.
 
+### recordSigningKey
+
+Get the public merge-record credential for the selected signer and a hub the page can write to. Pass `[]` for the current Xite or `[hubAddress]` for a merged hub.
+
+```js
+const credential = await epixFrame.cmd("recordSigningKey", [hubAddress]);
+```
+
+Returns `{v, hub, signer, ml_dsa_65, fingerprint}`. The key is specific to this hub and signer. The hub owner can independently verify the fingerprint and pin it under `epix_record_keys[signer]` in the signed root. Calling this command does not change the root. See [Hybrid merge records](../build/files.md#hybrid-merge-records).
+
 ### recordSign
 
 Signs one record of a signed merge file, such as a post, comment or vote, with the page's identity key. The node sets the record's `author`, derives its `post_id` on creation, and signs the canonical form of the record. Use it for every write to a merge file.
@@ -754,10 +867,10 @@ Signs one record of a signed merge file, such as a post, comment or vote, with t
 | Parameter | Type | Required | Description |
 | --- | --- | --- | --- |
 | `record` | object | yes | The record without `sign` (position 0, or the `record` key). A new record needs either a `key`, or a `nonce` and a `date_added`. |
-| `inner_path` | string | no, but recommended | The merge file the record will be written to, for example `data/users/alice.epix/posts.json` (position 1). The node then adds a signed `ctx` that binds the record to that file of that xite, so it is valid nowhere else. |
+| `inner_path` | string | Required for hybrid records | The merge file the record will be written to, for example `data/users/alice.epix/posts.json` (position 1). The node then adds a signed `ctx` that binds the record to that file of that xite, so it is valid nowhere else. |
 | `address` | string | no | The xite that holds the merge file, when it is not the page's own (position 2). A merger passes the merged hub. The page must be allowed to write there. |
 
-**Returns:** the record with `author`, `post_id` (when it had none), `ctx` (when `inner_path` was given) and `sign` filled in.
+**Returns:** the record with `author`, `post_id` (when it had none), `ctx` (when `inner_path` was given) and `sign` filled in. If the signed root declares `epix_record_keys`, pass a canonical relative path. The node checks the selected signer's pin and also includes `epix_record_proof`. Preserve the returned record in full.
 
 ```js
 var signed = await epixFrame.cmd("recordSign", [{

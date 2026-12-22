@@ -186,6 +186,16 @@ The resolution pipeline fails closed. In practice:
 
 The light client's state is exposed to pages and the dashboard as `xid_trust` in the `serverInfo` response. Its phase is one of `idle`, `probing`, `bootstrapping`, `verifying`, `anchored` or `failed`, with the last error and the next retry time.
 
+## Where chain verification ends
+
+A verified xID snapshot establishes which address can act for a name and what the name points to at that height. Other signatures serve different purposes.
+
+- **Xite content.** The `EPIXNET` record can point to a legacy or native Xite. The node then checks the signed root against the destination address. A native 63-character address commits to both publisher keys. The chain still controls changes to the name's destination.
+- **Device keys.** The [channel verifier](channels-crypto.md#identity-keys-and-bundles) checks signed public bundles downloaded from the xID Xite. A new remote device needs an active address in a finalized snapshot. Local pins preserve continuity of its permanent identity and signing keys across subsequent lookups. Previously learned revocations override a cached binding.
+- **Application credentials.** A [hybrid proof](../api/identity.md#hybridverify) requires the application's own expected signer and fingerprint. The validator set, the device pin and the application pin each authenticate a different object. Enabling hybrid signatures in EpixNet leaves EpixChain's authorization rules unchanged.
+
+Directory synchronization and chain resolution have separate availability requirements. A node may verify the active address yet have no reachable peer with the signed public keys. Conversely, possessing a bundle cannot establish a new device's active link during a resolver outage.
+
 ## Caches
 
 Verified answers are cached so that the chain is not asked repeatedly.
@@ -193,12 +203,13 @@ Verified answers are cached so that the chain is not asked repeatedly.
 | Cache | Lifetime | Notes |
 | --- | --- | --- |
 | Name snapshots, in memory | 30 minutes | Each entry remembers the height and digest that verified it. A newer checkpoint invalidates older entries regardless of age. Revocation checks bypass this cache. |
+| Reverse address hints, in memory | 10 minutes | Up to 4,096 hints. The node checks candidate names by forward resolution before accepting a mapping. |
 | Last verified digest, in memory | 3 seconds | The digest is global chain state, so a burst of lookups shares one attestation fetch. |
 | `xid-identity-cache.json` | Durable | Finality-proven name-to-identity resolutions, so the next boot can verify user content before any network exists. |
 | `xid-profile-cache.json` | Durable | Display profiles (name, owner, avatar, bio) that were already proven. |
 | `resolve-cache.json` | Durable, fresh for 24 hours | Name-to-address resolutions used when opening xites by name. Each entry is bound to the height and digest that verified it. A stale entry is resolved again when the chain is reachable and kept when it is not. |
 
-**Clear xID Cache** on the Config page drops the cached answers so that the next lookup of any name is fetched and verified again.
+**Clear xID Cache** on the Config page invalidates resolver answers. The channel verifier stores device pins separately in `private/channels/identity.db`. Clearing the resolver cache does not authorize a change of device keys.
 
 ## Settings
 

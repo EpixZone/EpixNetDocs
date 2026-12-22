@@ -49,22 +49,37 @@ The module defines these record types. The numbers are the standard DNS type num
 | `SRV` | 33 | Priority, weight, port and hostname |
 | `EPIXNET` | 65280 | A xite address (`epix1...`) |
 
-The `EPIXNET` record is the one EpixNet reads: it is how a name points at a xite. The other types are stored on chain for services that choose to read them. Storing an `A` record does not publish anything in the public DNS.
+The `EPIXNET` record points a name at a Xite. Accept both legacy 43-character addresses and native 63-character addresses for new Xites and clones. Preserve the full `epix1…` string. Use EVM account conversion only for 20-byte account fields. The other types are stored on chain for services that choose to read them. Storing an `A` record does not publish anything in the public DNS.
 
-!!! note "Limits are not a guarantee about what you read"
-    The limits above are checked on Cosmos transactions and by the xID manager. The precompile's `updateProfile` and `setDNSRecord` do not apply them, so a value written through the EVM can be longer or use another record type. When you read a profile or a record, bound its length and escape it before you display it.
+The [current EVM precompile](https://github.com/EpixZone/EpixChain/blob/main/precompiles/xid/tx.go) applies the same [field limits](https://github.com/EpixZone/EpixChain/blob/main/x/xid/types/validation.go) as Cosmos transactions. DNS values are UTF-8 strings. Clients must validate a destination as a Xite address before using it. Treat profile and record text as untrusted, including legacy values.
 
 ### Linked identities
 
 A linked identity is an EpixNet identity address (an auth address, `epix1...`) that the name's owner has authorized. It is what lets a node sign content as `alice.epix` without holding the wallet that owns the name. See [the difference between wallet and identity keys](index.md#addresses-epix1-and-0x).
 
-- Only the name's owner can link or unlink.
+- The name owner submits the link or unlink transaction. Adding or reactivating an address also requires the identity's [link proof](../api/identity.md#identitylinkproof). Changing an already active identity’s label or RLN commitment can use an empty signature.
 - An identity address can be linked to one name only. Linking it to a second name fails.
 - Unlinking does not delete the entry. It marks it inactive and records the block height and time of the revocation. The address stays reserved for that name.
 - Linking the same address to the same name again makes it active again and updates its label.
-- A name can have several linked identities, for example one per device.
+- Each name has [32 identity slots](https://github.com/EpixZone/EpixChain/blob/main/x/xid/types/validation.go), counting active and retained revoked records. The owner can remove a revoked entry to free a slot. The reverse binding survives removal, so check the name’s current identity list before granting access.
+- [Transferring the name](https://github.com/EpixZone/EpixChain/blob/main/x/xid/keeper/registration.go) revokes all active linked identities and keeps the profile and DNS records.
 
 Revocation times matter to verification: content signed by a revoked identity stays valid only if it was signed before the revocation. See [how a user manifest is verified](../build/user-content.md#how-a-user-manifest-is-verified).
+
+### Public device keys and private channels
+
+The on-chain record identifies linked addresses. The xID Xite separately publishes signed **public device bundles** under `data/users/<name>.epix/`. Messages use the pool of the Xite that sent them. A name can be registered and active on chain while none of its devices have published usable messaging keys.
+
+| Application task | Which API to use |
+| --- | --- |
+| Look up a name and its linked addresses | [xidResolveName](../api/identity.md#xidresolvename) |
+| Check whether devices can receive a message | [channelKeyLookup](../api/messaging.md#channelkeylookup) after the user selects a recipient |
+| Authenticate an application challenge | [hybridSign and hybridVerify](../api/identity.md#hybrid-credentials) with an independently trusted application fingerprint |
+| Fetch one author's data on your own Xite | [userSync](../api/files.md#usersync) on a Xite that enables [Selective User Sync](../build/user-content.md#selective-user-sync) |
+
+The xID directory uses EDX selective synchronization automatically. A reader maintains its linked names and can fetch one signed directory at a time. The [xID directory rules](https://github.com/EpixZone/EpixNet-xAuth/blob/main/data/users/content.json) permit up to 512 KiB per name across device files and the signed manifest. Files left by removed devices still count. This is a ceiling, so a mirror's storage depends on the files actually published. A reader's local database can contain a small subset of the directory. Use chain resolution to check a name and the channel API to check reachability.
+
+Directory peers can see the names requested. Users can [disable automatic lookups for unknown senders](../start/xid.md#unknown-senders). This leaves explicit lookups available to authorized clients. Avoid prefetching a visitor's address book.
 
 ### State digest
 
@@ -76,7 +91,7 @@ After every change the module recomputes a Merkle tree over all names and stores
 | --- | --- | --- |
 | **Node commands** (`xidResolve`, `xidResolveBatch`, `xidResolveName`) | Verified by the visitor's node against validator signatures | Showing names, profiles and identities in a xite |
 | **The precompile over EVM RPC** | You trust the RPC endpoint's answer | Anything next to a transaction: quotes, ownership checks, writes |
-| **The Cosmos REST API** (`/xid/v1/...`) | You trust the REST endpoint's answer | Listings the precompile does not offer, such as every name of an owner or the price tiers |
+| **The Cosmos REST API** (`/xid/v1/...`) | You trust the REST endpoint's answer | Paginated state snapshots, module statistics and registration lists |
 
 Prefer the node commands for anything you display. They need no network code in your page, and their answers are verified. Forward and reverse lookups use the user's chain endpoint settings (or `EPIX_XID_RPC_URL`), with failover between the configured endpoints. A reverse lookup (address to name) first asks for a candidate name, then confirms it through the verified forward lookup. (On EpixNet v0.6.8 that first step always asks the node's built-in default REST endpoint.)
 
@@ -99,7 +114,7 @@ var info = await epixFrame.cmd("xidResolve", ["alice.epix"]);
 //   avatar: "https://...",      // "" when unset
 //   bio: "..."                  // "" when unset
 // }
-// or null when nothing is registered or linked
+// null can also mean a lookup could not complete
 ```
 
 ### xidResolveBatch
@@ -142,7 +157,7 @@ You can also pass the parts separately: `["alice", "epix"]`. Without a top-level
 On failure the command returns an object with an `error` field instead of a record. With EpixFrame's promise style that arrives as a rejection, which is why the example uses `try` and `catch`.
 
 !!! note "Owner addresses are in bech32"
-    The node returns `owner` and identity addresses as `epix1...` strings. A wallet gives you `0x...`. They are two spellings of the same bytes, but you cannot compare the strings directly. To compare with a connected wallet, read the owner from the precompile, which returns a `0x` address, or convert first. See [Addresses](index.md#addresses-epix1-and-0x).
+    The node returns `owner` and identity addresses as `epix1…` strings. An EVM wallet represents the same 20 bytes in hexadecimal with a `0x` prefix. Convert these account addresses before comparing them. Keep native Xite addresses as complete strings. To compare with a connected wallet, read the owner from the precompile, which returns a `0x` address, or convert first. See [Addresses](index.md#addresses-epix1-and-0x).
 
 ### Caching
 
@@ -150,7 +165,7 @@ The node caches answers for a short time and serves a previously verified answer
 
 ## The xID precompile
 
-The xID module is reachable from the EVM at a fixed address:
+The xID module is reachable from the EVM at the following address. The examples use the [EpixChain precompile ABI](https://github.com/EpixZone/EpixChain/blob/main/precompiles/xid/abi.json) with the registration and identity-link changes introduced in v0.7.6.
 
 ```text
 0x0000000000000000000000000000000000000900
@@ -171,6 +186,11 @@ It behaves like a contract. Views are free `eth_call` requests, and state-changi
 | `getDNSRecord(string name, string tld, uint16 recordType)` | `string value, uint32 ttl` | Empty string and `0` |
 | `getLinkedIdentities(string name, string tld)` | Six parallel arrays: `addresses`, `labels`, `addedAts`, `actives`, `revokedAts`, `revokedAtTimes` | Empty arrays |
 | `getRegistrationFee(string name, string tld)` | `uint256 fee`, in `aepix` | |
+| `getNameCommit(address owner, bytes32 commitment)` | `uint64 committedAt, uint64 registerFrom, uint64 expiresAt` block heights | All zero |
+| `getNamesByOwner(address owner, uint64 offset, uint64 limit)` | Parallel arrays of names and TLDs, up to 100 entries | Empty arrays |
+| `getParams()` | Fee denomination and minimum and maximum name lengths | |
+| `getTLD(string tld)` | Existence, enabled flag, maximum label lengths and price tiers | `exists` is false |
+| `getDNSRecords(string name, string tld)` | Parallel arrays of record types, values and TTLs | Empty arrays |
 | `getContentRoot(string name, string tld)` | `string root, uint64 updatedAt` | Empty string and `0` |
 | `getStateDigest()` | `string digest, uint64 height, uint64 numNames` | |
 
@@ -178,17 +198,20 @@ It behaves like a contract. Views are free `eth_call` requests, and state-changi
 
 ### Write functions
 
-Every write is made by the name's owner, except `register`, which makes the caller the owner. Each returns `bool success`.
+The registering account makes the first two calls. Subsequent changes require the name owner. Each of these functions returns `bool success`.
 
 | Function | Effect |
 | --- | --- |
-| `register(string name, string tld)` | Registers the name to the caller. The fee is taken from the caller's balance by the chain and burned. It is not sent as transaction value. |
+| `commitName(bytes32 commitment)` | Submits a commitment for the registering account. |
+| `register(string name, string tld, bytes32 secret)` | Reveals the name and secret. The chain charges and burns the registration fee from the caller’s balance. |
 | `transferName(string name, string tld, address newOwner)` | Transfers ownership. This cannot be undone by the old owner. |
 | `setPrimaryName(string name, string tld)` | Makes one of the caller's names the primary name. |
 | `updateProfile(string name, string tld, string avatar, string bio)` | Replaces the avatar and bio. |
 | `setDNSRecord(string name, string tld, uint16 recordType, string value, uint32 ttl)` | Sets the record of that type. |
 | `deleteDNSRecord(string name, string tld, uint16 recordType)` | Removes the record of that type. |
-| `linkIdentity(string name, string tld, string identityAddress, string label)` | Links an EpixNet identity address to the name. |
+| `linkIdentity(string name, string tld, string identityAddress, string label, string rlnCommitment, bytes identitySignature)` | Links the identity with its consent. The xID manager obtains [the RLN commitment](../api/identity.md#identityrlncommitment) and [the link proof](../api/identity.md#identitylinkproof) from the node. |
+| `setRlnCommitment(string name, string tld, string identityAddress, string rlnCommitment)` | Sets the active identity’s RLN commitment. An empty string clears it. |
+| `removeIdentity(string name, string tld, string identityAddress)` | Removes an already revoked entry and frees a slot. |
 | `unlinkIdentity(string name, string tld, string identityAddress)` | Revokes a linked identity. |
 
 A call from an account that does not own the name reverts with a message such as `caller is not the owner of alice.epix`.
@@ -197,6 +220,7 @@ A call from an account that does not own the name reverts with a message such as
 
 | Event | Arguments |
 | --- | --- |
+| `NameCommitted` | `address indexed owner, bytes32 commitment` |
 | `NameRegistered` | `address indexed owner, string name, string tld` |
 | `NameTransferred` | `address indexed from, address indexed to, string name, string tld` |
 | `PrimaryNameSet` | `address indexed owner, string name, string tld` |
@@ -205,6 +229,8 @@ A call from an account that does not own the name reverts with a message such as
 | `DNSRecordDeleted` | `string name, string tld, uint16 recordType` |
 | `IdentityLinked` | `string name, string tld, string identityAddress, string label` |
 | `IdentityUnlinked` | `string name, string tld, string identityAddress` |
+| `IdentityRemoved` | `string name, string tld, string identityAddress` |
+| `RlnCommitmentSet` | `string name, string tld, string identityAddress, string rlnCommitment` |
 | `ContentRootUpdated` | `string name, string tld, string root` |
 
 ### Reading the precompile from a page
@@ -224,9 +250,11 @@ var XID = {
     "function getDNSRecord(string name, string tld, uint16 recordType) view returns (string value, uint32 ttl)",
     "function getRegistrationFee(string name, string tld) view returns (uint256 fee)",
     "function getLinkedIdentities(string name, string tld) view returns (string[] addresses, string[] labels, uint64[] addedAts, bool[] actives, uint64[] revokedAts, int64[] revokedAtTimes)",
-    "function register(string name, string tld) returns (bool success)",
+    "function getNameCommit(address owner, bytes32 commitment) view returns (uint64 committedAt, uint64 registerFrom, uint64 expiresAt)",
+    "function commitName(bytes32 commitment) returns (bool success)",
+    "function register(string name, string tld, bytes32 secret) returns (bool success)",
     "function setDNSRecord(string name, string tld, uint16 recordType, string value, uint32 ttl) returns (bool success)",
-    "function linkIdentity(string name, string tld, string identityAddress, string label) returns (bool success)",
+    "function linkIdentity(string name, string tld, string identityAddress, string label, string rlnCommitment, bytes identitySignature) returns (bool success)",
     "event NameRegistered(address indexed owner, string name, string tld)"
   ]
 };
@@ -278,38 +306,24 @@ async function identitiesOf(fqdn) {
 
 ### Writing to the precompile from a page
 
-Writes use the `sendContractTx` helper from [Sending a transaction](contracts.md#sending-a-transaction). Registration shows the two rules that matter: quote the fee from the chain, and quote it again just before you ask the wallet.
+Registering a name takes two transactions on EpixChain v0.7.6 and later. The name is public after the second one. The [chain’s commitment format](https://github.com/EpixZone/EpixChain/blob/main/x/xid/types/name_commit.go) uses the lowercase label and TLD, the 20-byte owner address and a fresh 32-byte secret. In ethers v6, compute the commitment locally.
 
-```js title="Quote and register a name"
-// Step 1: is the name free, and what does it cost?
-async function quoteName(label) {
-  var owner = await xidRead("resolve", [label, "epix"]);
-  if (owner !== ethers.ZeroAddress) return { available: false };
-  var fee = await xidRead("getRegistrationFee", [label, "epix"]);   // bigint, aepix
-  return { available: true, fee: fee, feeText: ethers.formatEther(fee) + " EPIX" };
-}
-
-// Step 2: register at the price the user saw, or stop.
-async function registerName(label, quotedFee, onStatus) {
-  var fee = await xidRead("getRegistrationFee", [label, "epix"]);
-  if (fee !== quotedFee) {
-    throw new Error("The registration price changed. Review the updated fee before confirming.");
-  }
-  return sendContractTx({
-    address: XID.address,
-    abi: XID.abi,
-    method: "register",
-    args: [label, "epix"],
-    onStatus: onStatus
-  });
+```js
+function registrationCommitment(label, owner, secret) {
+  return ethers.sha256(ethers.concat([
+    ethers.toUtf8Bytes(label.toLowerCase()), "0x00",
+    ethers.toUtf8Bytes("epix"), "0x00",
+    ethers.getAddress(owner), secret
+  ]));
 }
 ```
 
-Notes:
+1. Check availability with `resolve` and quote the fee with `getRegistrationFee`. Generate a secret with `ethers.randomBytes(32)`. Retain it privately with the network, account and normalized name until registration succeeds.
+2. Send `commitName(commitment)` and wait for the receipt. This does not register the name.
+3. Check `getNameCommit(owner, commitment)`. The reveal window runs from `registerFrom` to `expiresAt`, currently 1 to 14,400 blocks after the commit. A missing, expired or consumed commitment cannot be used to register.
+4. Check the wallet, availability and price again. Send `register(label, "epix", secret)` from the same account inside the window. The chain debits the registration fee separately from network fees. The transaction value is zero. Wait for a successful receipt before discarding the secret.
 
-- The registration fee does not appear as transaction value. The chain deducts it from the caller's balance while it executes `register`. The account therefore needs the fee plus the network fee, and the wallet's prompt shows only the network fee. Tell the user the total yourself.
-- The fee is not locked while a wallet prompt is open. The simulation in `sendContractTx` catches an insufficient balance before the wallet opens.
-- Never hardcode a price. Read it with `getRegistrationFee`.
+For a working implementation with interrupted registration recovery, see the [xID manager’s transaction code](https://github.com/EpixZone/EpixNet-xAuth/blob/main/js/wallet/XidContract.js).
 
 !!! tip "You usually do not need to build this"
     Registration, profiles, records and identity linking are already implemented in the xID manager xite. When your xite needs the visitor to have an identity, call `certXid`: the node opens its picker and, when a name has to be registered or linked, sends the visitor to the xID manager and brings them back. See [Asking the visitor to pick an identity](../build/user-content.md#asking-the-visitor-to-pick-an-identity).
@@ -386,6 +400,7 @@ The module also serves a REST API on the chain's REST endpoint (`chain_rpc_url` 
 | `GET /xid/v1/tlds` | The top-level names with their price tiers |
 | `GET /xid/v1/stats` | Totals: names registered and fees burned |
 | `GET /xid/v1/resolve_with_proof/{tld}/{name}` | The record with its Merkle proof. This is what the node verifies. |
+| `GET /xid/v1/state_snapshot` | Paginated snapshot of registered names |
 | `GET /xid/v1/state_digest` | The current state digest |
 | `GET /xid/v1/attestations` | Validator signatures for a digest |
 
@@ -415,7 +430,23 @@ What this means for your xite:
 
 ### Give your xite a name
 
-Pointing a name at a xite is one record: `setDNSRecord(name, tld, 65280, "<xite address>", 0)`, sent by the name's owner. The xID manager has a form for it. The xite then claims the name in its `content.json`, and nodes display the name only after verifying both directions. The steps are in [Give your xite a .epix name](../build/publishing.md#give-your-xite-a-epix-name).
+The name owner sets record type `65280` to the full, verified Xite address. The same `setDNSRecord` method accepts both formats. Follow the [updated xID manager](https://github.com/EpixZone/EpixNet-xAuth/pull/28) when validating a destination. Require the `epix` prefix and check both the checksum and the decoded payload length. Legacy addresses use Bech32 with 20 bytes (43 characters). Native hybrid addresses use Bech32m with 32 bytes (63 characters). Keep wallet and linked identity validation separate.
+
+After the user verifies the destination and chooses to save it, call the [transaction helper](contracts.md#sending-a-transaction) with the ABI above. Pass the bare label in `name` and the complete address in `xiteAddress`. Use the address from the published Xite, never a URL, wallet address or shortened prefix.
+
+```js
+async function pointNameAtXite(name, xiteAddress, onStatus) {
+  return sendContractTx({
+    address: XID.address,
+    abi: XID.abi,
+    method: "setDNSRecord",
+    args: [name, "epix", 65280, xiteAddress, 0],
+    onStatus
+  });
+}
+```
+
+Read the record back and check the destination. To display the verified name, the Xite also claims it in its signed root. See [Give your xite a .epix name](../build/publishing.md#give-your-xite-a-epix-name).
 
 ## What siteInfo says about the visitor
 
@@ -426,14 +457,14 @@ Pointing a name at a xite is one record: `setDNSRecord(name, tld, 65280, "<xite 
 | `xid_directory` | `alice.epix` | The visitor's xID, which is also their user directory name |
 | `cert_user_id` | `alice@xid.epix` | The identity label written into the visitor's signed content |
 | `auth_address` | `epix1...` | The identity address that signs the visitor's content |
-| `identities` | array | Every identity linked on this node, with which one is selected here |
+| `identities` | array | Ordinary Xites see only the selected identity, or an empty array for anonymous browsing. The xID manager, canonical Epix Mail and `ADMIN` can see all held identities. |
 | `identity_scope` | `inherit`, `xite` or `none` | Whether this xite uses the node default, its own choice, or no identity |
 
 Three things `siteInfo` does not tell you:
 
 - **The wallet.** There is no wallet address in `siteInfo`. The node and the wallet are separate, and a visitor can have an identity without a connected wallet.
 - **The owner account of the name.** Resolve it: `xidResolve` returns `owner`, and the precompile's `resolve` returns it as a `0x` address.
-- **Whether the identity is still active on chain.** The node selected it when it was linked. Use `xidResolve` with `auth_address` when you need the current status.
+- **Whether the identity is still active on chain.** For an exact check, use `xidResolveName` and match the full auth address in the name's active identities. A single `xidResolve` lookup can fall back to another address held on this node if the queried local address is unlinked.
 
 The complete field list and the events that announce an identity change are in [What the page sees in siteInfo](../build/user-content.md#what-the-page-sees-in-siteinfo).
 

@@ -15,7 +15,7 @@ Privacy on EpixNet is easier to reason about when you keep three sources of traf
 
 | Source | What it does | Where you control it |
 | --- | --- | --- |
-| **The node** | Finds peers, downloads and shares xites (websites published on EpixNet), talks to trackers, and looks up `.epix` names on Epix Chain. | **Network** on the [Config page](dashboard.md#the-config-page) |
+| **The node** | Finds peers, downloads and shares xites (websites published on EpixNet), talks to trackers, and looks up `.epix` names on Epix Chain. | **Network**, **Tor & I2P** and **Trackers** on the [Config page](dashboard.md#the-config-page) |
 | **The browser** | Loads pages. A xite's page can also load content from ordinary web servers. | The wallet's routing switch in [EpixNet Browser](browser-wallet.md), or your own browser's settings |
 | **The wallet** | Sends transactions and queries to Epix Chain endpoints. | The wallet itself |
 
@@ -34,13 +34,13 @@ Routing options protect your network address. They do not make public content pr
 
 ## Tor
 
-EpixNet runs its own Tor client inside the node process. There is no separate Tor program to install or configure. The mode is set under **Network > Tor** on the Config page, or with the `EPIX_TOR` setting described in [Running EpixNet](running.md). A change takes effect after a restart.
+EpixNet runs its own Tor client inside the node process. There is no separate Tor program to install or configure. The mode is set under **Tor & I2P → Tor routing** on the Config page, or with the `EPIX_TOR` setting described in [Running EpixNet](running.md). A change takes effect after a restart.
 
 | Mode | Config label | What the node does |
 | --- | --- | --- |
 | `disable` | Disable | Tor is off. Peers that are only reachable at `.onion` addresses cannot be reached, and you have no onion address. |
-| `enable` (default) | Enable (clearnet peers see your IP) | Dials `.onion` peers through Tor and every other peer directly. Hosts an onion service so that Tor-only peers can reach you. |
-| `always` | Always private (Tor/I2P only) | Sends every peer connection through Tor, including peers that have ordinary IP addresses. |
+| `enable` (default) | Enable (IP visible on clearnet) | Dials `.onion` peers through Tor and clearnet peers directly. Hosts an onion service so that Tor-only peers can reach you. |
+| `always` | Always private (Tor/I2P) | Limits node peer traffic to Tor and I2P. Clearnet destinations use Tor exits. |
 
 ### Enable is not anonymity
 
@@ -57,7 +57,7 @@ One thing the node does avoid in this mode: when it connects to a peer directly,
 
 In `always` mode the node is built so that peer traffic never leaves directly:
 
-- Every peer is dialed through Tor. Peers with IP addresses are reached through Tor exit relays.
+- Ordinary IP peers are reached through Tor exit relays. I2P peers use the I2P router when enabled.
 - At startup, the loops that dial peers wait until Tor is ready. Nothing is sent directly while Tor is still connecting, and a failed Tor connection does not fall back to a direct one.
 - The file server listens on a loopback address only, so nobody can connect to you directly. Other peers reach you through your onion service.
 - The node does not ask your router to open a port, and it does not report a public address.
@@ -74,7 +74,7 @@ You can also switch it on from the Dashboard: open **Network health** and use **
 
 ### If Tor is blocked
 
-Builds with bridge support offer **Use Tor bridges** under **Network**. It uses Snowflake, a transport designed for networks that block Tor, and it also switches on automatically when direct connections to Tor keep failing. In builds without bridge support the option is shown but disabled.
+Builds with bridge support offer **Use Tor bridges** under **Tor & I2P**. It uses Snowflake, a transport designed for networks that block Tor, and it also switches on automatically when direct connections to Tor keep failing. In builds without bridge support the option is shown but disabled.
 
 Using a bridge makes it harder to block Tor. It does not hide the fact that you are using a circumvention tool from someone watching your connection closely.
 
@@ -84,7 +84,7 @@ Your onion address stays the same across restarts because its key is stored in t
 
 ## I2P
 
-I2P is a second overlay network. With it enabled, your node can reach peers at `.b32.i2p` addresses and gets an I2P address of its own that other peers can dial. Set the mode under **Network > I2P**. A change takes effect after a restart.
+I2P is a second overlay network. With it enabled, your node can reach peers at `.b32.i2p` addresses and gets an I2P address of its own that other peers can dial. Set the mode under **Tor & I2P → I2P router**. A change takes effect after a restart.
 
 | Mode | What it does |
 | --- | --- |
@@ -124,7 +124,7 @@ How pages are fetched depends on which browser you use. The details are on the [
 
 ## Local network discovery
 
-Local discovery lets nodes on the same network find each other without the internet, a tracker, or DNS. It is off by default. Turn it on with **Find peers on the local network** under **Offline & Mesh**, then restart.
+Local discovery lets nodes on the same network find each other without the internet, a tracker, or DNS. It is off by default. Turn it on with **Local peer discovery** under **Offline & Mesh**, then restart.
 
 - It uses UDP broadcast on port `1544`, on IPv4 only.
 - While it is on, your node answers discovery requests from anyone on that network with the identifiers of the xites it serves. On a network you do not control, that tells strangers what you hold.
@@ -136,7 +136,7 @@ Use it on networks you trust, such as your home or an isolated LAN, and leave it
 
 ## Reticulum mesh and working offline
 
-EpixNet includes a Reticulum mesh transport written in Rust. It can carry xite traffic over links that need no internet: a LAN with no uplink, or radio links between nearby Android phones. It is disabled by default and is enabled with **Reticulum mesh** under **Offline & Mesh**.
+EpixNet includes a Reticulum mesh transport written in Rust. It can carry xite traffic over links that need no internet: a LAN with no uplink, or radio links between nearby Android phones and iPhones. It is disabled by default and is enabled with **Reticulum mesh** under **Offline & Mesh**.
 
 - Switching the mesh on or off applies immediately. Changing the TCP interfaces to join, or the listen address, needs a restart.
 - An enabled node can relay encrypted mesh traffic for other participants.
@@ -149,29 +149,51 @@ EpixNet includes a Reticulum mesh transport written in Rust. It can carry xite t
 ### Connect two nodes on a LAN
 
 1. Get the xites you need onto at least one node while it still has a connection. Without internet access, use a xite's `epix1...` address instead of its `.epix` name, because names cannot be looked up.
-2. On the node that hosts the xite, set **Reticulum mesh** to **Enable** and set **Mesh TCP listen address** to that computer's LAN address and an unused port, in the form `<LAN address>:<port>`. Restart, and allow the port through the computer's firewall.
-3. On the other node, enable the mesh and enter the same `<LAN address>:<port>` under **Mesh TCP interfaces to join**. Leave its listen address empty and restart.
+2. On the node that hosts the xite, set **Reticulum mesh** to **Enable** and set **Mesh listen address** to that computer's LAN address and an unused port, in the form `<LAN address>:<port>`. Restart, and allow the port through the computer's firewall.
+3. On the other node, enable the mesh and enter the same `<LAN address>:<port>` under **Mesh peers**. Leave its listen address empty and restart.
 4. Open the xite's `epix1...` address on the second node. Discovery can take about 15 seconds.
 
 If the xite does not arrive, open `/EpixNet-Internal/Status` on the hosting node, copy the `mesh_endpoints.reliable_v2` value including its `rns:` prefix, and paste it into the second node's [sidebar](dashboard.md#the-xite-sidebar) under **Peers > Add peer**. That value is a public endpoint, not a key.
 
-### Nearby Android devices
+### Nearby phones
 
-On Android 10 or later, press and hold the Epix icon next to the address bar and open **Nearby mesh**. Bluetooth and Wi-Fi Aware are both optional and start switched off.
+Keep **Offline mode** off even without internet. Check that both devices run compatible [EDX2](how-it-works.md#how-files-move-edx) builds. Open the same signed Xite on each, or have one device serve it and enter its full `epix1…` address on the other. For a conversation, try [Epix Mesh Chat](apps.md#epix-mesh-chat).
 
-- Turn the radio on in Android's own settings first. The app does not enable system radios for you.
-- Android asks for a nearby devices permission, and on some versions a location permission, because the system requires it for radio scanning. EpixNet does not read your position.
-- Wi-Fi Aware needs compatible hardware. The panel says when a radio is unsupported or unavailable.
-- Switching a radio on enables the mesh transport, with the relaying described above.
-- Background operation is subject to Android's battery and process limits. After a reboot or a force stop, reopen the app to resume.
+1. Turn on Bluetooth in system settings. On each phone, press and hold the Epix icon beside the address bar and open **Nearby mesh**.
+2. Turn on **Reticulum mesh**, then **Bluetooth**. Allow the requested Bluetooth or nearby devices access. Both devices need Bluetooth LE L2CAP. Android requires version 10 or later, with location permission for scanning on Android 10 and 11. You can leave the system Bluetooth pairing screen closed.
+3. Keep both apps visible. Check the device count and traffic. A radio connection can appear before EpixNet finishes finding peers and verifying files. Confirm a message arrives on the other screen.
+4. Turn off the radio when finished. iOS closes links in the background and resumes selected radios on return. Quitting clears the iOS radio choices. The global mesh preference persists.
 
-For chat without internet access, see Epix Mesh Chat in [Featured xites](apps.md).
+#### Faster transfers between Android and iPhone
+
+Leave Bluetooth on. Connect both phones to the same private Wi-Fi and allow **Local Network** access on iPhone. The phones compare a small transfer over Bluetooth and available Wi-Fi paths at connection time. **Bluetooth** in the panel shows which path won. Bluetooth stays open if Wi-Fi is unavailable. A network change triggers another check and may briefly interrupt traffic.
+
+Without a router, tap **Start Wi-Fi hotspot** in the Android panel. Allow location access and enable system Location if asked. Tap **Show joining details**, join the network under **Settings → Wi-Fi** on iPhone, then return to EpixNet. This can disconnect Android from its previous network. Choose **Stop Wi-Fi hotspot** when finished.
+
+#### Wi-Fi Aware
+
+Android and iOS use different discovery and pairing procedures. Use the Bluetooth setup above for mixed pairs.
+
+- **Two Android phones** can enable **Wi-Fi Aware** in Nearby mesh if both support it. Android 10 through 12 require location permission for discovery.
+- **Two iPhones** need iOS 26 or later, supported hardware and an app signed with the Wi-Fi Aware capability. Enable **Wi-Fi Aware** and tap **Pair a device**. Make one phone discoverable and choose **Find a nearby device** on the other. Complete the system prompts.
 
 ### Offline mode is something else
 
 **Offline mode** under **Network** disables network transfers altogether, including the mesh and local discovery. To work without internet access, leave Offline mode off and use a LAN or mesh link.
 
 Being on a network without internet does not stop the node from trying its configured internet services. Clearing the tracker list restores the default trackers, so it is not a way to block internet access.
+
+## Private channels
+
+**Config → Channels → Private channels** is on by default. Apps can use private channels independently of Epix Mail. Each participating Xite carries its own pool of sealed messages. Your node checks the xID directory for public keys as needed.
+
+**Automatically verify unknown senders** is also on by default. When your device opens a first message, it may request the claimed sender's keys. Directory peers can see the name you request. The node still checks the signed bundle, chain link, pinned keys and revocations before accepting the sender.
+
+To approve those requests yourself, turn off **Automatically verify unknown senders**. When keys are missing, choose **Config → Identities → Channels → Verify unconfirmed sender** beside the name. Local checks and existing conversations continue.
+
+## EVX network requests
+
+A Xite with an [interactive EVX program](../build/evx.md#interactive-sessions) can request network destinations in a separate consent prompt. Review them before allowing a session. Direct HTTP, TCP and UDP traffic can reveal your IP. The node checks offline, proxy and direct-route policy. The browser's clearnet routing switch controls browser traffic separately.
 
 ## What others can see
 
@@ -193,7 +215,7 @@ The peer map and the country list in the Dashboard are drawn by looking up peer 
 ## Other things to keep in mind
 
 - **Your node asks your router for a port.** In the default mode, a desktop node tries to open its file server port on your home router with UPnP so that other peers can connect to it. Setting the file server port to `0` disables seeding. Phones never accept direct incoming connections.
-- **Your node helps others find peers.** By default the node answers peer discovery requests from other nodes, acting as a small tracker. You can switch that off with **Act as a tracker** under **Network**.
+- **Your node helps others find peers.** By default the node answers peer discovery requests from other nodes, acting as a small tracker. You can switch that off with **Act as a tracker** under **Trackers**.
 - **Identities are per xite until you link them.** Without an xID, the node uses a different signing address on each xite. Selecting the same xID on several xites deliberately connects your activity across them. Browsing needs no identity at all. Only posting does.
 - **Encrypted messaging depends on the node.** Apps such as Epix Mail ask the node to encrypt and decrypt for them. Use a node you control. See [Channels and local profiles](../build/messaging.md).
 - **The node's interface is local.** By default the Dashboard listens on a loopback address, reachable only from your own machine. Making it reachable from a network exposes your node's controls. If you do that, protect it. See [Running EpixNet](running.md).
@@ -207,9 +229,9 @@ The peer map and the country list in the Dashboard are drawn by looking up peer 
 
 === "Hiding your IP address from peers"
 
-    1. Set **Tor** to **Always private** and restart.
+    1. Set **Tor routing** to **Always private (Tor/I2P)** and restart.
     2. Use EpixNet Browser and keep **Route clearnet through Tor** on.
-    3. Keep **Find peers on the local network** and **Reticulum mesh** off.
+    3. Keep **Local peer discovery** and **Reticulum mesh** off.
     4. Remember that wallet requests to `epix.zone` endpoints still go directly, and that anything you publish is public.
     5. Use a separate xID, registered from a wallet that is not connected to your other activity, if you do not want your posts tied to an existing identity.
 

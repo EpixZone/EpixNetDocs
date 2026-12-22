@@ -15,6 +15,8 @@ The Dashboard is itself a xite (`dashboard.epix`) and it is the home page of you
 - In EpixNet Browser it opens at `https://dashboard.epix/` when the app starts.
 - In a system browser it is served by the node at `http://127.0.0.1:42222/` by default. If that port is taken the node tries `42223`, `42224`, and so on, so check the address the node printed at startup.
 
+**On a fresh node**, private channels are enabled and Epix Mail is optional. The node adds the xID directory when you link an identity. A featured tile is a shortcut. Look in the Xite list to see what the node has actually added. Android Play bundles and iOS Release builds request **Xites Lite**, which hides community tiles. Direct Android APKs and iOS Debug builds normally show them.
+
 The round button in the top right corner of every xite takes you back to the Dashboard when you click it. The same button opens the [xite sidebar](#the-xite-sidebar) when you drag it.
 
 ![The Dashboard home page with the xite list on the left and the feed on the right](../img/screenshots/dashboard.png)
@@ -60,7 +62,7 @@ Once you have more than ten xites, the rows tighten to one line each and a **Fil
 | Deleting… | The node is removing the xite. |
 
 !!! note
-    "No peers" does not mean the xite is gone. It means no peer that holds it is reachable from your node right now. Availability on EpixNet always depends on reachable peers.
+    "No peers" does not mean the xite is gone. It means no peer that holds it is reachable from your node right now. For a Xite that is already listed, leave it active so the node can retry as peers become available. Choose **Update** to check now. A pending optional file has its own queue under [Files](#files-tab).
 
 ### Row actions
 
@@ -118,7 +120,7 @@ Click the menu button (three lines) in the top left to open the settings panel.
 | **Show data directory** | Opens the node's data folder in your file manager. |
 | **Shut down EpixNet** | Stops the node after a confirmation. |
 
-The bottom of the panel shows the version you are running, for example `EpixNet v0.6.8`.
+The bottom of the panel shows your version. Compare it with a peer’s version if a previously working connection fails after an [EDX2 upgrade](how-it-works.md#how-files-move-edx).
 
 Some entries are hidden when the feature behind them is switched off, and on a node that runs as a restricted public gateway.
 
@@ -200,22 +202,23 @@ The header shows the xite's title and address, whether sharing is enabled or pau
     - While a bulk download runs, a progress panel shows the current file and a collapsible list.
 - **Needs to be updated** lists files that failed to download and how often each was retried.
 
-You always share the optional files you have downloaded, whichever toggles are set. The node-wide defaults for new xites are in Config under **Optional Files**.
+**Pending downloads** shows individual optional files you selected while a seeder was unavailable. The node retries when peers return and remembers selections across restarts. Cancel an item here, or pause the Xite to keep the queue for later. Turning off optional downloads clears the queue. Once a file arrives, open its link again to save a copy outside EpixNet.
+
+Active Xites share the optional files you have downloaded. Set the default for new Xites under **Config → Storage → Optional files for new xites**.
 
 ### Manage tab
 
-- **This is my xite** shows the editing and publishing controls. Tick it on a xite you created or hold the key for. If the node has no saved key for the xite, it tries to recover one from your master seed.
-- **Xite title**, **Xite description**, and **xID name** edit the matching fields of `content.json`. **Save xite settings** writes them, and signs right away when a private key is saved. See the [content.json reference](../build/content-json.md).
-- **Content publishing**:
-    - The key line reads **Private key saved** with a **Forget** link, or **No saved private key** with **Add saved private key**.
-    - **Content file** is the manifest to sign. It defaults to `content.json`. Buttons below it fill in the xite's other signable manifests, such as `data/users/content.json`.
-    - **Sign and publish** signs the chosen manifest and pushes it to peers. The menu next to it offers **Sign** and **Publish** as separate steps.
-    - If your selected identity is an allowed signer for that manifest, no key is asked for. Otherwise the saved key is used, and without one the node prompts for the private key.
+- **This is my xite** shows publishing controls and lets the node try to recover a missing owner key from your profile. The checkbox alone grants no signing authority.
+- **Xite title**, **Xite description** and **xID name** edit the matching fields of `content.json`. Review and sign the updated manifest. See the [content.json reference](../build/content-json.md).
+- **Content publishing** lets you select a manifest and choose **Sign and publish**, **Sign** or **Publish**. Publishing alone sends an already signed version.
+- **Private key saved** offers **Forget**. If the owner key is missing, **Add saved private key** stores it on this node. Recover the original profile before signing a hybrid update.
+- **Hybrid signing** shows **Built in** on new 63-character Xites and clones. Every root needs both owner signatures. An eligible 43-character root can enroll with **Enable and sign**. Once enrolled, the switch becomes **Enabled** and the choice persists even if publication fails. Use **Publish** to retry.
+- **Directory publishing** lets a native hybrid owner add or revoke a developer's ML-DSA key for a specific directory. Wallet co-signers can help meet a root quorum. They cannot replace the two owner signatures. Follow [Signing access](../build/signing-access.md).
 - **Database**: the path and size of the xite's SQL cache, with **Reload schema** and **Rebuild database**. Rebuilding recreates the database from the xite's JSON files. See [The xite database](../build/database.md).
 - **Remove xite**: **Delete xite** removes it from your node. If a private key is saved, the confirmation says so and deleting also forgets the key.
 
 !!! warning "Back up keys before you delete"
-    Deleting a xite you own with **Forget private key and delete xite** removes the saved signing key from this node. Without that key, a backup of it, or a master seed that can re-derive it, nobody can publish updates to the xite again. See [Publishing](../build/publishing.md) for key backup and recovery.
+    Keep your publishing profile's master seed, the Xite private key and the signed root with its original `address_index`. The private key alone cannot restore hybrid publishing. See [Owner keys](../build/publishing.md#owner-keys).
 
 ## Save a xite as a zip
 
@@ -248,28 +251,36 @@ If a xite declares [EVX programs](../build/evx.md), the listing also shows an **
 
 ## The Config page
 
-**Configuration** in the menu opens `/Config`, the node's settings. Each row shows the setting, its default, and a control. A dot in the margin marks a value that differs from the default. Click the dot to reset it.
+**Configuration** opens `/Config`. Choose a section or use **Search all settings** across sections. Press `/` to focus the search box. Use **Reset to default** to undo a setting override, then save.
 
 ![The node Config page with its settings grouped in sections](../img/screenshots/dashboard-config.png)
 
-Change what you need, then click **Save settings** in the bar that appears at the bottom. Some settings are only read when the node starts. After saving one of those, a second bar offers **Restart EpixNet**.
+You can change settings across several categories before saving. Review the pending changes and choose **Save settings**. A **Waiting for restart** label marks settings that have not taken effect. Use **Restart EpixNet** when offered or close and reopen the app.
 
-| Section | Settings |
+| Section | What to look for |
 | --- | --- |
-| **Web Interface** | Dashboard port, whether to open a browser at startup and which one (EpixNet Browser or the system browser), interface language. |
-| **Network** | Offline mode, IPv4, IPv6 or dual stack, the file server port (`0` disables seeding), a manual public IP, the Tor mode, Tor bridges, the I2P mode and SAM port, tracker lists, and whether this node answers announces as a tracker. |
-| **Offline & Mesh** | Local network discovery and the Reticulum mesh, with its TCP interfaces and listen address. Both are off by default. |
-| **Optional Files** | Defaults for newly added xites: fetch optional files you open, pre-download everything, and **full retention** (keep a full copy of all active xites, including optional files). |
-| **Storage** | The data directory, and how much disk to donate for holding encrypted shards you cannot read (`0` turns that off). |
-| **Performance** | Log level. |
-| **Epix Chain Config** | The chain RPC, EVM RPC and block explorer addresses, the endpoints and quorum used to bootstrap xID verification, and **Clear xID Cache**. |
-| **Identities** | Your linked xIDs, with **Make default** and **Remove**, plus buttons to link a new identity or find ones already linked to your addresses. See [xID](xid.md). |
-| **Channels** | Settings for metadata-private messaging used by apps such as Epix Mail. See [Channels and local profiles](../build/messaging.md). |
+| **General** | Interface language, startup browser, dashboard port and log level |
+| **Background sync** | On phones, set an interval in minutes. Zero disables periodic checks. |
+| **Network** | Offline mode, file server port and public IP address |
+| **Tor & I2P** | Tor routing, bridges, I2P router and external SAM port |
+| **Trackers** | Bootstrap trackers, tracker lists and whether the node acts as a tracker |
+| **Offline & Mesh** | Local peer discovery, Reticulum mesh, mesh peers and listen address |
+| **Storage** | Optional file defaults, user directory mirrors, full copies, data directory and donated storage |
+| **Epix Chain** | Chain and EVM endpoints, explorer, bootstrap sources and xID cache |
+| **Identities** | Linked [xIDs](xid.md), linking and discovery |
+| **Channels** | Private channels, automatic [sender verification](privacy.md#private-channels), history, delays and index encryption |
 
-The Tor, I2P, discovery, and mesh options are explained in [Privacy and routing](privacy.md). Environment variables and command line flags that override these settings are listed in [Running EpixNet](running.md).
+Under **Optional files for new xites**, **On demand** downloads files when you open them. **Off** skips them. To preload, choose how to handle a publisher who blocks preloading. **Preload or use on demand** still lets you open a file when needed. **Preload or skip** leaves those files off.
 
-!!! tip
-    Per-xite optional file toggles in the sidebar override the node-wide defaults. Changing a default in Config does not touch xites you already have, with one exception: full retention also covers existing xites.
+**Keep full copies** covers existing active Xites too. It also enables xID mirroring. To keep only your linked names and fetch others on demand, leave both **Keep full copies** and **Mirror the xID directory** off. Turning mirroring off leaves existing files on disk. For other Xites using Selective User Sync, enter their full addresses separated by commas under **Mirror Xite user directories**.
+
+See [Privacy and routing](privacy.md) for the network choices and [Running EpixNet](running.md) for environment and command line overrides.
+
+### Background sync on phones
+
+Tap the network status icon and follow the link to **Background sync**, or find it in Config. Set **Sync interval (minutes)** to a whole number from 1 to 10,080, save and leave the app. The first check is eligible immediately. Later checks can be delayed by battery, connectivity or OS policy. Paused Xites are skipped.
+
+The default of `0` leaves separately approved [EVX jobs](../build/evx.md#scheduled-jobs) enabled. For notifications, also approve alerts in the Xite and in the phone's notification settings. The iOS activity badge is a separate choice.
 
 ### Move the data directory
 
@@ -298,7 +309,9 @@ Choose what to include:
 | **Xites & xite data** | All xite content and the list of served xites. Off by default because it can run to gigabytes. |
 | **Onion & I2P address keys** | The private keys behind your `.onion` and `.b32.i2p` addresses, so a moved node keeps the same addresses. |
 
-Optionally set a password of at least eight characters, then click **Create backup**. The archive is saved in the `backups` folder of the data directory and appears under **Stored backups**, where you can **Download** or **Delete** it.
+**Keys & identity** alone leaves out Xite files. For each Xite you own, also keep its signed root `content.json` with the original `address_index`. Include **Xites & xite data** or save those files separately. Use the [wallet backup](browser-wallet.md) for your Epix Chain accounts.
+
+Choose a password of at least eight characters to encrypt the backup, then click **Create backup**. The archive is saved in the `backups` folder of the data directory and appears under **Stored backups**, where you can **Download** or **Delete** it.
 
 - A backup is a standard zip file. With a password its contents are encrypted with AES-256, and it still opens in ordinary zip tools as a last resort. File names inside the archive stay visible.
 - Without the password an encrypted backup cannot be restored. There is no recovery path.

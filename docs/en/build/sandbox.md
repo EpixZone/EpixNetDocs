@@ -26,7 +26,7 @@ The iframe's origin depends on how the user reaches the node. Your xite does not
 | How the xite is opened | Page origin | `allow-same-origin` | Browser storage |
 | --- | --- | --- | --- |
 | EpixNet Browser (host mode) | Its own content host, for example `https://talk.content.epix/`, separate from the wrapper at `https://talk.epix/` | Yes | Available, scoped to that xite |
-| A regular browser on the same machine, through `127.0.0.1`, `localhost` or `::1` | `http://epix-<address>.localhost:<port>/`, one per xite | Yes | Available, scoped to that xite and node port |
+| A regular browser on the same machine, through `127.0.0.1`, `localhost` or `::1` | `http://epix-<address>.localhost:<port>/` for legacy addresses or `http://<address>.localhost:<port>/` for native addresses, one per xite | Yes | Available, scoped to that xite and node port |
 | A LAN address or a public gateway (path mode) | Opaque (`null`) | No | Not available |
 
 In the first two modes the page has a real origin that is still not the wrapper's and not another xite's. In path mode on a shared host there is no separate host to give each xite, so the iframe's `sandbox` attribute omits `allow-same-origin` and the page runs in an opaque origin.
@@ -204,11 +204,12 @@ A xite starts with no permissions. Each one is granted by the user in the wrappe
 | `NOSANDBOX` | Adds `allow-same-origin` to the iframe in path mode, so the page shares the wrapper's origin. Full trust. | `wrapperPermissionAdd` |
 | `Merger:<type>` | Read and list other xites of a given type. See [Merger xites and hubs](merger-hubs.md). | `wrapperPermissionAdd` |
 | `Cors:<address>` | Read files of one other xite | `corsPermission` |
-| `CHANNELS` | Read the user's whole private message inbox and send as their identity. See [Channels and local profiles](messaging.md). | `wrapperPermissionAdd` |
-| `Channels:<app>` | Read and send private messages in one named app channel | `wrapperPermissionAdd` |
+| `PRIVATE_CHANNELS` | Read and send in this xite's signed pool as the selected xID. See [Channels and local profiles](messaging.md). | `wrapperPermissionAdd` |
 | `LOCAL_PROFILE` | Create a local profile for this xite and exchange public and private group messages | `wrapperPermissionAdd` |
 
-The suffix after `Merger:` must start with a letter or digit, be at most 128 characters, and contain only letters, digits, `_`, `.` and `-`. The app name after `Channels:` must be 1 to 32 characters of lowercase letters, digits, `_` and `-`, the rule the channel commands apply to `app`. (EpixNet v0.6.8 applies the `Merger:` rule to both.) Any other permission string is rejected. In particular, EVX execution is not a permission: it has its own consent dialog, described in [EVX programs](evx.md).
+The suffix after `Merger:` must start with a letter or digit, be at most 128 characters, and contain only letters, digits, `_`, `.` and `-`. Any other permission string is rejected. In particular, EVX execution is not a permission: it has its own consent dialog, described in [EVX programs](evx.md).
+
+Older `CHANNELS` and `Channels:<app>` grants no longer authorize access. Declare the pool in the signed root and request `PRIVATE_CHANNELS`. The user can revoke that grant under **Manage → Private messages**. This leaves other xites’ grants unchanged.
 
 !!! danger "ADMIN and NOSANDBOX are full trust"
     A xite with `ADMIN` can administer the node. A xite with `NOSANDBOX` in path mode runs as the wrapper's own origin, which lets it open the node's WebSocket with the wrapper's authority. The prompt for both tells the user to trust the developer before accepting. Almost no xite needs either. On a separate content origin you already have browser storage without `NOSANDBOX`.
@@ -228,8 +229,8 @@ epixFrame.cmd("wrapperPermissionAdd", "Merger:EpixPost", (result) => {
 
 Behaviors to plan for:
 
-- **Already granted:** a request sent as a string gets no answer. From the release after v0.6.8, a request sent as a one-element array (`["Merger:EpixPost"]`) is answered `"ok"`. Either way, check `siteInfo().settings.permissions` before asking.
-- **Dismissed prompt:** from the release after v0.6.8, the wrapper answers `{error: "cancelled"}` when the user closes the prompt. EpixNet v0.6.8 sends no answer, so if you support it, use a timeout, or react to `setSiteInfo` instead of awaiting the reply.
+- **Already granted** — A request sent as a string gets no answer. A one-element array (`["Merger:EpixPost"]`) gets `"ok"`. Check `siteInfo().settings.permissions` before asking.
+- **Dismissed prompt** — The wrapper answers `{error: "cancelled"}`. Older wrappers may send no answer, so handle a timeout or react to `setSiteInfo`.
 - **Public gateway:** the wrapper answers `{error: "Permissions cannot be granted on a public gateway"}` and shows nothing.
 - **A raw `permissionAdd` from a page** is routed through the same prompt. The node refuses a grant that does not come from the wrapper or the operator.
 

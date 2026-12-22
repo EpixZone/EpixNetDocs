@@ -1,5 +1,5 @@
 ---
-description: How EDX distributes xite content. Content-addressed objects, the manifest fields, the verified slice format, small-file bundles, the object store, the fetch scheduler and upload choker, encrypted shards, and the feed and search formats.
+description: How EDX distributes Xite content, including signed manifests, Selective User Sync, mirror discovery, download recovery, verified streaming and encrypted shards.
 ---
 
 # EDX content distribution
@@ -10,13 +10,13 @@ The wire messages that carry these objects are documented in [Peer protocol](pro
 
 ## The idea in brief
 
-- **Ownership and mutability stay with `content.json`.** A xite is still defined by a manifest signed with the owner key. EDX does not change the signing model.
+- **Signed manifests authorize files.** A native 63-character Xite address binds both owner public keys. The node verifies the root and each child's authority before accepting its file declarations. See [content.json](../build/content-json.md).
 - **File bodies are content-addressed.** Every file is identified by the BLAKE3 hash of its bytes, recorded in the signed manifest.
 - **Ranges verify while they stream.** A peer can send any byte range of an object together with the hashes needed to check it against the root in the manifest. Corruption is localized to one 16 KiB group, and a page or a video can be used before the whole file has arrived.
 - **Fetching is a swarm.** Missing pieces are pulled from many peers at once, rarest first, with duplicates only when a peer stalls.
 - **Seeding is rewarded with service, not payment.** A node that serves more is served sooner when peers compete. There is no token, no fee and no chain dependency in the transfer layer.
 
-EDX runs on every transport the node supports: clearnet TCP, Tor, I2P and the Reticulum mesh.
+The [EDX2 peer protocol](protocol.md) uses hybrid Noise on clearnet TCP, Tor, I2P and the Reticulum mesh. The wire upgrade leaves EDX manifest version 1 and existing object hashes intact.
 
 ## Objects
 
@@ -192,9 +192,43 @@ A xite that declares nothing is ordered by file type: markup, styles, scripts, f
 
 ### Distribution units
 
-The `distribution` field sets, per path prefix, a `unit` (`package`, `file-refs` or `feed`) and a `retention` (`complete` or `partial`). The longest matching prefix wins. The default is a complete package: a reader converges on the publisher's whole xite, not only the parts they opened. Completion runs in the background after first paint and respects the xite's size limit, which the visitor controls. A path that cannot be completed, such as a large feed, is declared with partial retention.
+The `distribution` field assigns a `unit` (`package`, `file-refs` or `feed`) and a `retention` policy (`complete` or `partial`) by path prefix. The longest matching prefix wins. A complete package is the default for known files. Completion runs after first paint and respects the visitor's size limit and download settings. A publisher can choose partial retention for large feeds. On a selective Xite, this policy only applies to files in manifests the reader has obtained.
 
-### Streaming
+### Download recovery
+
+The node retries an incomplete, registered Xite's core files while the Xite is active and the local user does not own it. New peers and network recovery can wake a waiting download. Removing the Xite ends its registration. A `.epix` name that has never resolved is a different case. The node retries transient resolution failures while the waiting page is open.
+
+An explicit [whole-file selection](../build/files.md#pending-downloads) persists in the Xite's settings as an inner path and signed object hash. Verified groups stay in the EDX store. After a failed attempt, background retries use a separate delay for each file, starting at 30 seconds and doubling up to five minutes. The node runs up to three background selections per Xite at once. A new peer can wake waiting requests early. Completion, cancellation or a change to the signed object clears the selection.
+
+## Selective User Sync
+
+Selective User Sync limits which signed directories a reader discovers. [Optional files](../build/files.md#optional-files) govern individual files once the node knows the manifest. Both policies can apply to the same Xite.
+
+The verified root must contain `"user_sync": "selective"` and a direct include for `data/users/content.json`. Other public includes follow the normal recursive sync. The built-in xID directory uses this transfer mechanism automatically with its own channel permissions and key checks. See [how to enable it on a Xite](../build/user-content.md#selective-user-sync).
+
+| Role | What the node refreshes and serves |
+| --- | --- |
+| Reader | Public content and the selected local identity's existing directories. It can publish and serve that identity's own data. Other cached users stay out of public listings, unsolicited updates and automatic relays. |
+| xID reader | Public directory rules and all locally linked names. Channel operations can look up a remote name when needed. |
+| Mirror | The directory inventory available from its peers. Storage, indexing and startup verification grow with the local inventory. |
+
+For [`userSync`](../api/files.md#usersync), the node asks for the rules and exact `data/users/<user>/content.json` paths with `GetSigned`, then verifies the selected chains and fetches missing required files. It can repair a missing file even if the signed child is unchanged. A lookup reveals the requested name to the serving peer. It creates no ongoing subscription.
+
+### Running a directory mirror
+
+Use **Config → Storage** on a reachable node. A publisher cannot enable mirroring on a visitor's behalf.
+
+| Setting | Scope |
+| --- | --- |
+| **Mirror Xite user directories** (`user_sync_mirrors`) | Enter comma-separated canonical `epix1…` addresses for participating Xites. |
+| **Mirror the xID directory** (`xid_directory_replica`) | The built-in xID directory only. |
+| **Keep full copies** (`full_retention`) | All participating Xites, including xID. Also changes ordinary file retention. |
+
+Turning mirroring off leaves existing files on disk. To provide availability when an author goes offline, arrange for mirrors to receive their signed data before that happens.
+
+Mirrors exchange [`ListXid` pages](protocol.md#17-listxid) with peers advertising `USER_PAGE`. Each page supplies up to 512 ordered paths. The last path is the exclusive cursor for the next page. A page is a discovery hint. The mirror still needs an exact `GetSigned` response and checks the child against the current signed rules. Each selected user manifest has a 512 KiB transfer limit. The owner's quotas still govern its data files. General-purpose Xites keep their usual database and inventory limits. The larger fixed-layout inventory applies only to xID.
+
+## Streaming
 
 When a page requests a byte range of a file (for example a `<video>` element seeking), the UI server maps the range to chunk groups, fetches them with a tight deadline, verifies them and answers with HTTP 206 from the sparse store. A served range also triggers read-ahead beyond the play position, so sequential playback finds its bytes already present. Media files that fit in the store quota are completed in the background by default. See [Files](../build/files.md) for the developer view.
 

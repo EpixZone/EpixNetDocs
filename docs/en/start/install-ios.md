@@ -4,15 +4,15 @@ description: Build the EpixNet iOS app from source with Xcode, and understand ho
 
 # Build EpixNet for iOS
 
-This guide shows how to build and run the EpixNet iOS app from source. It is aimed at people comfortable with Xcode. There is no release download for iOS: the releases page has no iOS package, and mobile store releases are still in preparation. If you just want to try EpixNet, the [desktop guides](install.md) are much easier.
+Build the iOS app from the [EpixNet repository](https://github.com/EpixZone/EpixNet) with Xcode. GitHub releases do not include an iOS installer.
 
 The iOS app runs the same EpixNet node as the desktop, compiled into the app and wrapped in a native shell that shows `.epix` xites in a web view. Tor and I2P are built in. Everything runs in one process, with no external server.
 
 ## What you need
 
 - A **Mac**. The iOS app cannot be built on Windows or Linux.
-- **Xcode**. Current store submissions need Xcode 26 or newer.
-- **Rust** and the Apple command line tools.
+- **Xcode** with the iOS 26 SDK to compile the Wi-Fi Aware integration.
+- **Rust**, the Apple command line tools and `protoc` for mesh support. With Homebrew, run `brew install protobuf`.
 - An iOS 17 or later simulator or device. Running on a physical device also needs a signing team configured in Xcode.
 
 ## 1. Install Xcode { #step-1 }
@@ -77,7 +77,18 @@ xcodebuild -project ios/EpixNet.xcodeproj -scheme EpixNet \
   -destination 'platform=iOS Simulator,name=iPhone 17 Pro' build
 ```
 
-The first build compiles the whole Rust workspace for iOS, which takes a few minutes. Afterwards only changed crates rebuild.
+The first build compiles the Rust core. Later builds reuse unchanged crates.
+
+### Run on a phone
+
+Choose your device and signing team in Xcode. The standard target needs an App ID and provisioning profile with Wi-Fi Aware enabled. For a development team without that capability, use the Bluetooth-only Debug build. Set `UDID`, `TEAM` and `TEST_BUNDLE_ID` for your development profile first.
+
+```sh
+bash ios/build-bluetooth-only.sh -destination "platform=iOS,id=$UDID" \
+  DEVELOPMENT_TEAM="$TEAM" PRODUCT_BUNDLE_IDENTIFIER="$TEST_BUNDLE_ID"
+```
+
+This script disables Wi-Fi Aware in temporary build inputs. Bluetooth and the option to use an existing Wi-Fi network with Android remain available. See [Nearby phones](privacy.md#nearby-phones).
 
 ## How the build works { #how-it-works }
 
@@ -113,14 +124,16 @@ A few details are worth knowing:
 
 | Area | iOS behavior |
 | --- | --- |
-| Ports | The app binds the UI to `127.0.0.1:43210` and the peer file server to `26553`, not the desktop defaults. The iOS simulator shares the Mac's network, so the desktop defaults would collide with a desktop node on the same machine. |
-| Background | Foreground only. iOS suspends the process shortly after the app goes to the background, so the node syncs and seeds only while the app is open. |
+| Ports | The app requests `127.0.0.1:42222` for the UI and uses the endpoint reported by the node. A busy simulator port can result in a different port. |
+| Background | iOS can grant brief opportunities for [periodic sync](dashboard.md#background-sync-on-phones) and approved EVX jobs. Keep the app visible for continuous use. |
+| EVX | [Interactive sessions](../build/evx.md#interactive-sessions) stop when backgrounded. Persistent programs can restore their last committed snapshot after a new approval. |
+| Dashboard | Release builds request Xites Lite and omit community tiles. Debug builds use the normal featured tiles. |
 | Wallet | The web view cannot run browser extensions, so the Epix Wallet runs as a web app that the node serves inside the app. Tap the Epix button to open it. |
 | Browser extensions | Xite-published browser extensions are a desktop and Android feature. |
 | Secure origins | Each xite gets its own HTTPS `.epix` origin through an in-process TLS proxy. The app validates those connections against a per-install certificate authority inside its own browser views. It does not install a system root certificate. |
 | Routing | Tor is enabled by the app. Routing general web requests through Tor is on by default and can be changed in the app. After changing it, relaunch the app to guarantee every existing connection uses the new route. |
 
-The browser chrome matches the Android app: an address bar that accepts `.epix` names, `epix1...` addresses and URLs, with the Epix button beside it. A tap opens the wallet and a long-press opens the Tor and I2P panel. `epix://` links open in the app.
+The browser chrome matches the Android app: an address bar that accepts `.epix` names, `epix1...` addresses and URLs, with the Epix button beside it. Tap to open the wallet. Press and hold for **Background sync** or **Nearby mesh**. `epix://` links open in the app.
 
 !!! warning "Still under test"
 
@@ -141,7 +154,7 @@ Xcode builds with the wrong tools
 :   Run the `xcode-select --switch` command from [step 1](#step-1) so the active developer directory is Xcode itself.
 
 A device build fails at signing
-:   Device builds need a signing team. Select your team for the EpixNet target in Xcode's **Signing & Capabilities** tab.
+:   Check the team and Wi-Fi Aware entitlement under **Signing & Capabilities**. If the profile lacks that entitlement, use the [Bluetooth-only development build](#run-on-a-phone).
 
 ## More information
 

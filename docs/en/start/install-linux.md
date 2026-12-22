@@ -58,6 +58,19 @@ After installation, choose **EpixNet** from the applications menu. `epix://` lin
 
 The native packages install the application in `/opt/epixnet` and add the `epix-browser`, `epix-nmh` and `epix-server` commands to `/usr/bin`. Installing a package does not enable any service or login autostart.
 
+### Keep AppImage data on the same drive
+
+For a new portable profile, place one downloaded AppImage in its own writable folder and give it a stable name. Create its home folder once.
+
+```sh
+mv EpixNet-*-x86_64.AppImage EpixNet.AppImage
+chmod +x EpixNet.AppImage
+./EpixNet.AppImage --appimage-portable-home
+./EpixNet.AppImage
+```
+
+Keep `EpixNet.AppImage.home` with the executable. It contains private keys, the browser profile and downloads. Back it up before upgrading, then replace just the executable under the same name. **Open at Login** is unavailable in this mode. The Ubuntu sandbox rule below may still be required.
+
 ### Manage the AppImage with Gear Lever
 
 We recommend [Gear Lever](https://gearlever.mijorus.it/) for managing the AppImage. It can keep AppImages in one folder and add EpixNet to your applications menu. Install Gear Lever using its official instructions, then open the downloaded EpixNet AppImage with it to integrate the app.
@@ -175,7 +188,7 @@ cargo build --release --locked -p epix-server -p evx-worker &&
 
 The first build downloads dependencies and can take a while. Cargo prints `Finished` when the executables are ready. The version should match the tag you chose.
 
-These two packages build the node and the worker it launches for EVX modules (sandboxed WebAssembly programs published by xites, see [EVX](../build/evx.md)).
+Keep `evx-worker` beside `epix-server`. [EVX programs](../build/evx.md) require a Linux kernel with Landlock ABI 3 or newer and seccomp. If confinement is unavailable, the node can inspect declarations but refuses execution.
 
 ??? note "Building the whole workspace needs the udev development package"
 
@@ -213,13 +226,9 @@ To open a specific xite, add its name:
 ./target/release/epix-server --browser system talk.epix
 ```
 
-!!! note "Releases v0.6.4 and earlier"
-
-    For v0.6.4 and earlier, omit `--browser system`. Those releases already use the system browser and do not support this flag.
-
 The default browser choice is EpixNet Browser. Starting `epix-server` without an override hands the launch to the `epix-browser` executable beside it before starting the node. The standalone build above does not include that launcher. Use the [full desktop setup](#full-desktop) to prepare it.
 
-You can save **Browser for standalone node startup** as **EpixNet Browser** or **System browser** on the Config page. `--browser epix|system` takes precedence over `EPIX_BROWSER=epix|system`, then the saved choice. The startup checkbox and `EPIX_HEADLESS=1` can disable browser opening. These settings do not change the operating system's default browser.
+You can save **General → Browser on startup** as **EpixNet Browser**, **System browser** or **No browser** on the Config page. `--browser epix|system` takes precedence over `EPIX_BROWSER=epix|system`, then the saved choice. Choosing **No browser** or setting `EPIX_HEADLESS=1` disables automatic browser opening. These settings do not change the operating system's default browser.
 
 EpixNet Browser requires a loopback UI address. If you configure a LAN-facing bind such as `EPIX_UI_ADDR=0.0.0.0:42222`, use `--browser system` or `EPIX_HEADLESS=1`.
 
@@ -258,16 +267,28 @@ Tarball users can skip the source build steps above. The service setup below ass
 
 ### 1. Download the latest release and extract it { #service-download }
 
-The release is one `epix-linux-<version>.tar.gz` file. This finds the latest one and unpacks it into `/opt/epix`:
+Use a [release](https://github.com/EpixZone/EpixNet/releases) with both the Linux tarball and `SHA256SUMS`. The following commands create a fresh directory and download the latest pair. If the latest release is still uploading, wait for both files or set `tag` to the desired complete release tag and repeat the download.
 
 ```sh
-cd /tmp
-url=$(curl -fsSL https://api.github.com/repos/EpixZone/EpixNet/releases/latest \
-  | grep -o 'https://[^"]*epix-linux-[^"]*\.tar\.gz' | head -1)
-curl -fL -o epix-linux.tar.gz "$url"
+tag=$(curl -fsSL https://api.github.com/repos/EpixZone/EpixNet/releases/latest |
+  python3 -c 'import json, sys; print(json.load(sys.stdin)["tag_name"])')
+```
 
-sudo mkdir -p /opt/epix
-sudo tar xzf epix-linux.tar.gz -C /opt/epix --strip-components=1
+```sh
+work=$(mktemp -d) &&
+cd "$work" &&
+base="https://github.com/EpixZone/EpixNet/releases/download/$tag" &&
+archive="epix-linux-${tag#v}.tar.gz" &&
+curl -fLO "$base/$archive" &&
+curl -fLO "$base/SHA256SUMS" &&
+sha256sum -c SHA256SUMS --ignore-missing
+```
+
+Check for `OK` beside the tarball name. Stop if verification fails. If the release has a [signed manifest](install.md#verify-a-release), verify that too. Then extract the archive.
+
+```sh
+sudo mkdir -p /opt/epix &&
+sudo tar xzf "$archive" -C /opt/epix --strip-components=1
 ```
 
 For a new service built from source, use [source step 7](#source-service) to install the executables, then continue with step 2 below.
@@ -372,7 +393,7 @@ To stay with prebuilt releases, stop the service, repeat the download and extrac
 
 ```sh
 sudo systemctl stop epix
-# repeat the curl + tar commands from step 1
+# Repeat the download, checksum and extraction commands from step 1
 sudo chown -R epix:epix /opt/epix
 sudo systemctl start epix
 ```
@@ -463,22 +484,6 @@ From the checkout, launch the full desktop:
 The helper prepares a private copy of the release's supported Firefox ESR, stages the trusted extension resources, and builds the launcher, native messaging host and EVX worker. The launcher opens the Dashboard with the bundled Epix Wallet. To open a specific xite, run `./scripts/run-browser.sh talk.epix`.
 
 The first launch can take a while. Later launches reuse the Firefox download while the pin, architecture and language match. Cargo also reuses its build output, and the wallet build reuses the staged extension while its pin matches. After [updating the Git checkout](#update-with-git), run the same launch command. Select **Quit EpixNet** in the tray to stop the desktop node.
-
-??? note "On the v0.6.3 tag"
-
-    The older helper on the v0.6.3 tag expects you to prepare Firefox and the worker first. From the checkout, run these setup commands once:
-
-    ```sh
-    packaging/fetch-firefox-esr.sh linux &&
-    python3 packaging/firefox-addons/install.py packaging/firefox-esr/firefox &&
-    cargo build --release --locked -p evx-worker
-    ```
-
-    Then start that release with one command:
-
-    ```sh
-    EPIX_FIREFOX="$PWD/packaging/firefox-esr/firefox/firefox" ./scripts/run-browser.sh
-    ```
 
 ## Where your data lives { #data }
 

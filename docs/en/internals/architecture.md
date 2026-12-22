@@ -40,7 +40,7 @@ The chain layer (`epix-chain`) sits beside these. It resolves `.epix` names and 
 
 ## Crate map
 
-The workspace has 57 crates. Each line below states what the crate owns today.
+The tables group the [workspace members](https://github.com/EpixZone/EpixNet/blob/main/Cargo.toml) by responsibility.
 
 ### Node core
 
@@ -72,7 +72,9 @@ The workspace has 57 crates. Each line below states what the crate owns today.
 
 | Crate | What it does |
 | --- | --- |
-| [`epix-edx`](https://github.com/EpixZone/EpixNet/tree/main/crates/epix-edx) | The EDX wire protocol: framing, the multiplexed connection, Noise encryption for clearnet links, the message set, the fetch scheduler and the upload choker. See [Peer protocol](protocol.md). |
+| [`epix-edx`](https://github.com/EpixZone/EpixNet/tree/main/crates/epix-edx) | EDX2 framing, multiplexing, hybrid Noise on every transport, the message set, the fetch scheduler and the upload choker. See [Peer protocol](protocol.md). |
+| [`epix-tls`](https://github.com/EpixZone/EpixNet/tree/main/crates/epix-tls) | Shared rustls policy. TLS 1.3 offers X25519MLKEM768 first and retains classical groups for compatibility. |
+| [`epix-tor-time-format`](https://github.com/EpixZone/EpixNet/tree/main/crates/epix-tor-time-format) | Time and duration formats used by Arti configuration, guard state and onion services. |
 | [`epix-protocol`](https://github.com/EpixZone/EpixNet/tree/main/crates/epix-protocol) | Plumbing every transport shares: the inbound TCP accept loop, the live connection registry behind the Stats page, and the node's dial-back self-advertisement. |
 | [`epix-transport`](https://github.com/EpixZone/EpixNet/tree/main/crates/epix-transport) | The `Transport` trait and `PeerStream` type, with the clearnet TCP implementation. |
 | [`epix-peer`](https://github.com/EpixZone/EpixNet/tree/main/crates/epix-peer) | The per-xite peer registry: discovered peers with connection state, reputation, byte counters and the counts the UI reports. |
@@ -90,7 +92,7 @@ The workspace has 57 crates. Each line below states what the crate owns today.
 
 | Crate | What it does |
 | --- | --- |
-| [`epix-crypt`](https://github.com/EpixZone/EpixNet/tree/main/crates/epix-crypt) | Cryptography: `epix1` addresses (Keccak-256 and bech32), recoverable secp256k1 signatures, key derivation and ECIES message encryption. |
+| [`epix-crypt`](https://github.com/EpixZone/EpixNet/tree/main/crates/epix-crypt) | Bech32 accounts and legacy Xite addresses, native Bech32m Xite addresses, secp256k1 and ML-DSA-65 signatures, key derivation, X-Wing sealed messages and legacy ECIES. |
 | [`epix-user`](https://github.com/EpixZone/EpixNet/tree/main/crates/epix-user) | The local user: a master seed, per-xite keys and the list of linked xID identities, stored in `users.json`. |
 | [`epix-chain`](https://github.com/EpixZone/EpixNet/tree/main/crates/epix-chain) | The Epix Chain layer: chain-verified `.epix` name resolution with a Merkle proof and validator finality, the CometBFT light client, and the chain random beacon helper. See [xID light client](xid-light-client.md). |
 
@@ -99,12 +101,12 @@ The workspace has 57 crates. Each line below states what the crate owns today.
 | Crate | What it does |
 | --- | --- |
 | [`epix-envelope`](https://github.com/EpixZone/EpixNet/tree/main/crates/epix-envelope) | Generic sealed-envelope messaging over the anonymous pool: the crypto `Engine` trait, the trial-decrypt indexer and the count-hiding multi-slot record. |
-| [`epix-channel`](https://github.com/EpixZone/EpixNet/tree/main/crates/epix-channel) | The channel app's private index (`channels.db`): decrypted threads and messages, full-text search, ratchet sessions and the detection-tag set. |
-| [`epix-pairwise-engine`](https://github.com/EpixZone/EpixNet/tree/main/crates/epix-pairwise-engine) | The pairwise channel crypto engine: X25519 X3DH, Double Ratchet with header encryption, detection-tag chains and Elligator2 first-contact tags. |
+| [`epix-channel`](https://github.com/EpixZone/EpixNet/tree/main/crates/epix-channel) | Shared private identity database for prekeys and device pins, plus a separate database per channel Xite for conversations, search, sessions and the outbox. |
+| [`epix-pairwise-engine`](https://github.com/EpixZone/EpixNet/tree/main/crates/epix-pairwise-engine) | Hybrid first contact using X25519 and ML-KEM-1024. A Triple Ratchet combines the Double Ratchet with ML-KEM Braid. |
 | [`epix-group-engine`](https://github.com/EpixZone/EpixNet/tree/main/crates/epix-group-engine) | Sender-Keys group messaging. A foundation: the key-management core exists, the signature and membership layers do not yet. |
 | [`epix-rln`](https://github.com/EpixZone/EpixNet/tree/main/crates/epix-rln) | Anonymous rate limiting for pool records through Rate-Limiting Nullifiers. |
 
-The cryptography of these crates is summarized in [Channel cryptography](channels-crypto.md).
+Private Channels is enabled by default. The node prepares linked identities through xID independently of the optional Epix Mail client. Other eligible Xites can request channel access. Offline applications can also use a separate per-Xite local profile. See [Messaging](../build/messaging.md) and [Channel cryptography](channels-crypto.md).
 
 ### UI and browser
 
@@ -117,7 +119,7 @@ The cryptography of these crates is summarized in [Channel cryptography](channel
 
 ### EVX
 
-EVX runs sandboxed WebAssembly programs that a xite declares in its signed `content.json`. See [EVX programs](../build/evx.md) for the developer view.
+EVX runs WebAssembly programs declared in a Xite's signed `content.json`. The host enforces permissions and limits. Verified inspection of a complete hybrid Xite records its publisher fingerprint in the private EVX database. A missing or changed key blocks later admission, including one-shot and background runs. See [EVX programs](../build/evx.md).
 
 | Crate | What it does |
 | --- | --- |
@@ -125,7 +127,9 @@ EVX runs sandboxed WebAssembly programs that a xite declares in its signed `cont
 | [`evx-api`](https://github.com/EpixZone/EpixNet/tree/main/crates/evx-api) | Shared types: grants, limits, broker requests, supervisor and worker frames, invocation results. No I/O. |
 | [`evx-declaration`](https://github.com/EpixZone/EpixNet/tree/main/crates/evx-declaration) | Strict parser and manifest binder for the signed `evx` section of a root `content.json`. |
 | [`evx-activation`](https://github.com/EpixZone/EpixNet/tree/main/crates/evx-activation) | Signed activation: envelope verification, immutable capture of the program's files, and admission. |
-| [`evx-host`](https://github.com/EpixZone/EpixNet/tree/main/crates/evx-host) | Binds an authenticated activation to contained execution. The only path by which xite content reaches a worker. |
+| [`evx-host`](https://github.com/EpixZone/EpixNet/tree/main/crates/evx-host) | Binds an authenticated desktop activation to execution in the worker. |
+| [`evx-validation`](https://github.com/EpixZone/EpixNet/tree/main/crates/evx-validation) | WebAssembly validation shared by both engines before execution. |
+| [`evx-mobile`](https://github.com/EpixZone/EpixNet/tree/main/crates/evx-mobile) | The Wasmi interpreter for binary WebAssembly on iOS and Android. Host operations go through `evx.call`. |
 | [`evx-runtime`](https://github.com/EpixZone/EpixNet/tree/main/crates/evx-runtime) | Module validation, engine configuration, compilation and execution on Wasmtime. |
 | [`evx-supervisor`](https://github.com/EpixZone/EpixNet/tree/main/crates/evx-supervisor) | The trusted supervisor: capability broker, workspace lease, confined child processes and resource observations. |
 | [`evx-worker`](https://github.com/EpixZone/EpixNet/tree/main/crates/evx-worker) | The sandboxed worker binary. It confines itself before it reads any untrusted bytes. |
@@ -133,9 +137,9 @@ EVX runs sandboxed WebAssembly programs that a xite declares in its signed `cont
 | [`evx-workspace`](https://github.com/EpixZone/EpixNet/tree/main/crates/evx-workspace) | Private workspace operations: handle-relative, link-refusing, quota-bounded reads and staged writes. |
 | [`evx-windows`](https://github.com/EpixZone/EpixNet/tree/main/crates/evx-windows) | Windows isolation (LPAC AppContainer and job objects) and the bounded compiler and worker transport. |
 | [`evx-windows-native`](https://github.com/EpixZone/EpixNet/tree/main/crates/evx-windows-native) | Win32 isolation primitives with no EVX policy. Empty on other targets. |
-| [`evx-android`](https://github.com/EpixZone/EpixNet/tree/main/crates/evx-android) | A WebAssembly runtime adapter for an isolated Android service. It is never loaded into the node process. |
+| [`evx-android`](https://github.com/EpixZone/EpixNet/tree/main/crates/evx-android) | Experimental adapter for a separate isolated Android service. The shipping mobile backend uses `evx-mobile`. |
 
-The EVX service is compiled into the desktop and server builds. The mobile library and the native-messaging host do not link Wasmtime.
+Desktop and server builds run the guest in a separate worker. Both phone apps run Wasmi inside the app process with tighter resource limits. They support scheduled jobs, foreground text sessions and approved network operations through the host. A terminal session asks for permission at each launch. The phone's operating system controls background opportunities.
 
 ### Mobile and FFI
 
@@ -165,7 +169,7 @@ Cargo features decide what a build contains. Several of them are compiled in but
 | `inbound-seeding` | The inbound file server and UPnP port mapping. | Server and desktop browser. Off in the mobile library. |
 | `local-discovery` | LAN discovery over UDP broadcast. Stays off at runtime until `local_discovery` is set. | Server, desktop browser, mobile library |
 | `bittorrent` | The BitTorrent bridge and BitTorrent tracker announces. | Server and desktop browser. The Android build opts in. The iOS build never enables it. |
-| `evx` | The EVX service. | Server and desktop browser |
+| `evx` | The EVX service with the backend for each platform. | Server, desktop browser, Android and iOS |
 | `desktop` | UI password, multi-user support and the benchmark page. | Server |
 
 ## Runtime flows
@@ -200,24 +204,24 @@ The same start routine binds the file server, brings up Tor, I2P and the mesh wh
 1. **The request arrives at the UI server.** In EpixNet Browser, Firefox routes every `.epix` host to a local proxy that terminates TLS with a certificate from a per-install certificate authority, so `https://talk.epix/` is a real secure origin. With a system browser the URL is `http://127.0.0.1:42222/<address>/`.
 2. **The wrapper is served.** `GET /<address>/` returns the wrapper page, which loads the xite in a sandboxed frame and opens the EpixFrame WebSocket at `/EpixNet-Internal/Websocket`. See [Anatomy of a xite](../build/anatomy.md) and [The wrapper sandbox](../build/sandbox.md).
 3. **If the xite is not on disk, it is cloned.** A `.epix` name is first resolved on chain, which waits until xID trust is established. Then discovery and download run concurrently: every tracker announce and a DHT lookup stream peers into a channel, the root `content.json` is raced against the first peers to respond, and the file download starts as soon as the manifest verifies.
-4. **First paint.** The clone is complete for the visitor once the core files are verified and committed. User content (posts, comments, profiles) streams in afterwards on its own task.
-5. **While waiting, the page says so.** A document request for a xite that is not ready returns an uncached waiting page with HTTP 503 and `Retry-After`. Retries are automatic. An empty discovery round means no reachable peer was found yet, not that nobody shares the xite.
+4. **First paint.** The visitor can open the page once the core files are verified and committed. Child manifests sync separately. A Xite that opts into [Selective User Sync](edx.md#selective-user-sync) can request profiles individually.
+5. **While waiting, the page says so.** A document request for an incomplete Xite returns an uncached waiting page with HTTP 503 and `Retry-After`. Once the Xite is registered, [download recovery](edx.md#download-recovery) can resume the core even after the page closes.
 
 ### Verifying and storing an update
 
 An update reaches the node in one of three ways: a peer pushes it with an EDX `Update` request, the re-sync loop finds a newer manifest, or a propagation hint triggers an early re-sync.
 
-1. The signed `content.json` is checked by `epix-content`: the address and inner path must match, the signature must recover to an authorized signer, user content must carry a certificate from a signer the parent manifest accepts, and the size and file rules of the parent manifest must hold.
+1. `epix-content` checks the address, inner path and signing policy. A native 63-character root must match both owner public keys and carry both signatures. A legacy 43-character root can enroll in hybrid publishing, after which the accepted root pins the ML-DSA key. Child manifests must satisfy the parent's signer, file, size and certificate rules.
 2. A manifest that is not newer than the stored one is acknowledged and ignored.
 3. Changed files are fetched as EDX objects. Every byte range is verified against the BLAKE3 root in the signed manifest while it streams, so a corrupt peer is detected within one 16 KiB chunk group. See [EDX content distribution](edx.md).
 4. Files are written into the xite folder and the xite database is updated from the changed JSON files according to `dbschema.json`.
-5. Open pages are notified through EpixFrame events, a propagation hint is recorded for peers that poll, and the update is re-broadcast to a few more peers.
+5. Open pages receive EpixFrame events. The node can record a propagation hint for polling peers and relay the update to others, subject to the Xite's sync policy.
 
 A valid signature shows who published an update. It does not make the content safe or lawful.
 
 ### Publishing
 
-1. **Sign.** `siteSign` (from a page, the sidebar or the command line) hashes the files, assigns small files to bundles, writes the EDX fields and signs the manifest with the owner key. For user content the node signs with the identity the xite uses.
+1. **Sign.** `siteSign` hashes the files, assigns small files to bundles, writes EDX fields and signs under the applicable policy. New Xites and clones require both owner signatures on the root. A directory publisher can sign a granted static subtree with a separate ML-DSA key. For xID user content the node signs with the identity selected for the Xite.
 2. **Push.** `sitePublish` sends an `Update` to connectable peers of the xite in batches of 20. A publish started by a person keeps walking the reputation-sorted candidate list until one batch lands somewhere, up to 100 dial attempts. The request carries the signed manifest, optional line diffs so receivers can patch data files in place, small objects inline, and the publisher's dial-back addresses.
 3. **Receivers verify and pull.** Each receiver verifies the manifest, pulls what it lacks over the same connection, then answers. The publisher therefore does not need an open port.
 4. **Hints for the absent.** The publisher records a propagation hint. Peers that connect later learn about the update when they next poll.
@@ -247,7 +251,7 @@ Phones do not accept inbound clearnet connections (the `inbound-seeding` feature
 
 The iOS app is Swift with WKWebView. WKWebView cannot run WebExtensions, so the wallet runs as a web app that the node serves at `/EpixWallet/`, with the host app bridging its storage and native commands. On iOS 17 and later, proxy configurations route `.epix` hosts to the in-process TLS proxy, and the app validates those connections against a per-install certificate authority inside its own browser views. The iOS build contains no BitTorrent code.
 
-Mobile store releases are in preparation. The source and build guides are in the repository. See [Install on Android](../start/install-android.md) and [Install on iOS](../start/install-ios.md).
+Both phones support nearby mesh over Bluetooth. For an Android–iPhone pair, Bluetooth can negotiate a faster path over shared private Wi-Fi or an Android hotspot. The devices compare successful transfers at connection time and keep Bluetooth available. Wi-Fi Aware pairing on supported iPhones with iOS 26 or later uses a different setup from Android's unpaired Wi-Fi Aware mode. See [Install on Android](../start/install-android.md) and [Install on iOS](../start/install-ios.md).
 
 ## Where to go next
 

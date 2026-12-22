@@ -86,10 +86,10 @@ cd EpixNet
 ### 4. Build it { #step-4 }
 
 ```sh
-cargo build --release -p epix-server
+cargo build --release --locked -p epix-server -p evx-worker
 ```
 
-The first build downloads a lot and can take several minutes. That is normal. It is finished when you see `Finished`.
+Wait for Cargo to print `Finished`. Keep `evx-worker` beside `epix-server` so the standalone node can run approved [EVX programs](../build/evx.md) in a confined child process.
 
 ### 5. Run it { #step-5 }
 
@@ -105,13 +105,9 @@ To open a specific xite, add its name:
 ./target/release/epix-server --browser system talk.epix
 ```
 
-!!! note "Releases v0.6.4 and earlier"
-
-    For v0.6.4 and earlier, omit `--browser system`. Those releases already use the system browser and do not support this flag.
-
 The default choice is EpixNet Browser, launched through the `epix-browser` executable beside `epix-server`. The standalone build above does not include it. Use the desktop setup below or explicitly select the system browser.
 
-Save your choice under **Browser for standalone node startup** on the Config page. `--browser epix|system` overrides `EPIX_BROWSER=epix|system`, then the saved choice. Turning off browser opening on startup or setting `EPIX_HEADLESS=1` disables automatic browser opening. This does not change macOS's default browser.
+Save your choice under **General → Browser on startup** on the Config page. `--browser epix|system` overrides `EPIX_BROWSER=epix|system`, then the saved choice. Choosing **No browser** or setting `EPIX_HEADLESS=1` disables automatic browser opening. This does not change macOS's default browser.
 
 EpixNet Browser requires a loopback UI address. For a LAN-facing bind such as `EPIX_UI_ADDR=0.0.0.0:42222`, use `--browser system` or `EPIX_HEADLESS=1`.
 

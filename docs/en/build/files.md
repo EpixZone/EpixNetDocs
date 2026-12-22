@@ -12,13 +12,15 @@ Every file a xite publishes is declared in a signed `content.json`. The section 
 
 | Class | Declared in | Fetched | Verified by |
 | --- | --- | --- | --- |
-| Required | `files` | Always, as part of the xite | Whole-file hash in the manifest |
+| Required | `files` | With the manifest that declares it | Whole-file hash in the manifest |
 | Optional | `files_optional` | On demand, or in the background when the visitor allows it | Whole-file hash, in verified ranges while streaming |
 | Merge file | `files_merged` | Record by record, alongside manifest updates | A signature on every record |
 | Self-encrypted | `files_shard` | As encrypted pieces | Hashes in the signed data map |
 | Ignored | Nowhere (matches `ignore`) | Never | Not published |
 
 You do not edit these sections by hand. You set patterns (`ignore`, `optional`, `shard`) or rules (`merge_files`), and the signer fills the sections in.
+
+For a directory of profiles, [Selective User Sync](user-content.md#selective-user-sync) lets readers fetch individual authors' manifests. Keep the profile data required within each directory and make large attachments optional.
 
 ## Optional files
 
@@ -53,7 +55,7 @@ await Page.cmd("sitePublish", { inner_path: dir + "/content.json" });
 `toBase64` in the examples on this page is the small helper from [user content](user-content.md): `btoa(unescape(encodeURIComponent(text)))`.
 
 !!! note "Deleted optional files leave the manifest"
-    When you sign, an optional entry whose file is no longer on disk is dropped, so a deletion really is published. If you deliberately do not hold every optional file of your own xite, sign with the keep-missing option: `epix-server siteSign <address> --keep-missing`, or `"keep_missing": true` in the `siteSign` parameters.
+    Signing normally drops optional entries whose files are missing from disk. To retain their declarations, use `epix-server siteSign "$ADDRESS" --keep-missing` or pass `"keep_missing": true` in the `siteSign` parameters.
 
 ### How they download
 
@@ -75,7 +77,15 @@ async function showImage(img, innerPath) {
 }
 ```
 
-A direct request waits for the file for up to 45 seconds, or up to 180 seconds when the node routes all traffic through an overlay network such as Tor. After that it answers 404, and a later request tries again. Availability depends on reachable peers that hold the file.
+A whole-file HTTP request waits up to 45 seconds, or 180 seconds when the node routes all traffic through an overlay network such as Tor. After that it can return HTTP 404 even if the node keeps trying in the background.
+
+### Pending downloads
+
+When a visitor opens a link to a whole optional file on their local node, EpixNet remembers the selected path and the signed EDX object hash. Accepting the wrapper's prompt to download a specific file also counts. If no peer has it yet, the node retries after the page closes, when a peer appears, when connectivity returns and after a restart. Reopen the link when the file is available.
+
+Open **Pending downloads** in the Xite sidebar and choose **Cancel** to stop one request. Turning off **Download files I open** clears that Xite's pending requests. A publisher replacing the file at the same path also ends the old request. The visitor must select the new version.
+
+An embedded image, a media range request or a page calling `fileNeed` alone does not create a persistent selection. Automatic downloads and [retention settings](#retention-and-background-downloads) work independently. To protect a completed download from cache cleanup, use [`optionalFilePin`](../api/files.md#optionalfilepin).
 
 ### The visitor decides
 
@@ -112,7 +122,7 @@ Node operators set the defaults for newly added xites on the Config page (`downl
 | `optionalHelpList()` / `optionalHelpRemove(directory)` | List or stop the directories being helped. |
 | `fileTransferStats({inner_path, offset})` | Live per-peer transfer figures for one file, for a player's status display. |
 
-These accept `merged-<Type>/...` paths in a [merger xite](merger-hubs.md). Parameters and return shapes are in [file commands](../api/files.md).
+For a [merger Xite](merger-hubs.md), check [which commands accept merged paths](../api/files.md#paths-into-other-xites). In particular, the pin commands take local paths.
 
 ### Retention and background downloads
 
@@ -165,8 +175,8 @@ This is how the official media xites are maintained, and it has no size ceiling 
 2. Sign and publish the root manifest.
 
 ```sh
-epix-server siteSign <address>
-epix-server sitePublish <address>
+epix-server siteSign "$ADDRESS"
+epix-server sitePublish "$ADDRESS"
 ```
 
 The signer hashes the file and records it in `files_optional` with its size and hashes. Nothing else is needed for it to stream.
@@ -295,6 +305,7 @@ DeFlix ships a standalone player in `js/lib/EpixPlayer.js` that leaves `crossori
 async function updateSettings(change) {
   const innerPath = "data/admin/admin-settings.json";
   const raw = await Page.cmd("fileGet", { inner_path: innerPath, required: false });
+  if (raw == null) throw new Error("Settings are unavailable");
 
   const settings = JSON.parse(raw);
   change(settings);
@@ -334,8 +345,10 @@ Rules and guarantees:
 To set this up, include a child manifest from the root and name its signers:
 
 ```json title="content.json (excerpt)"
-"includes": {
-  "data/admin/content.json": { "signers": ["admin.epix"], "signers_required": 1 }
+{
+  "includes": {
+    "data/admin/content.json": { "signers": ["admin.epix"], "signers_required": 1 }
+  }
 }
 ```
 
@@ -348,13 +361,17 @@ A merge file is a JSON file that holds individually signed records. Nodes never 
 The owner lists the permitted merge files in the rules for user directories:
 
 ```json title="data/users/content.json (excerpt)"
-"permission_rules": {
-  ".*": {
-    "files_allowed": "data.json",
-    "max_size": 200000,
-    "merge_files": {
-      "comments.json": { "class": "epix-orset-1", "max_size": 3000000 },
-      "votes.json":    { "class": "epix-orset-1", "max_size": 3000000 }
+{
+  "user_contents": {
+    "permission_rules": {
+      ".*": {
+        "files_allowed": "data.json",
+        "max_size": 200000,
+        "merge_files": {
+          "comments.json": { "class": "epix-orset-1", "max_size": 3000000 },
+          "votes.json":    { "class": "epix-orset-1", "max_size": 3000000 }
+        }
+      }
     }
   }
 }
@@ -370,6 +387,7 @@ The owner lists the permitted merge files in the rules for user directories:
   "post": [
     {
       "author": "<auth address>",
+      "ctx": "<canonical hub address>/data/users/alice.epix/comments.json",
       "post_id": 2751773985207637,
       "nonce": "b873298054c9adf960f9ecf5de97dbda",
       "date_added": 1790537912,
@@ -394,15 +412,42 @@ The records array is always named `post`, whatever it holds.
 | `deleted` | Page | `true` makes the record a tombstone. A tombstone must have an empty `body`. |
 | `moderated` | Page | With `deleted: true`, marks a moderator's tombstone. |
 | `author` | Node | The signing address. The node always sets it, so a page cannot claim another author. |
+| `ctx` | Node | The canonical hub address and the merge file's inner path, joined with `/`. A record carrying this field only verifies in that file. |
+| `epix_record_proof` | Node | On a hub that requires hybrid records, the signer's ML-DSA-65 public key, signature, address and proof version. |
 | `post_id` | Node | The item's stable id, derived from the author and the nonce or key. |
 | `sign` | Node | Signature over the record without `sign`. |
 | anything else | Page | Your own columns: `body`, `title`, `topic_uri` and so on. |
 
 All versions of an item stay in the file. For display, for the database and for feed views, the node folds each `post_id` to one winner: only the item's creating author can supply its content (any other allowed signer can only add a tombstone), versions that a later one supersedes drop out, a tombstone beats a concurrent edit, then the highest `clock` wins.
 
+### Hybrid merge records
+
+The [root signature](publishing.md) authenticates the hub owner's policies. To require both secp256k1 and ML-DSA-65 signatures on every attributed record, the owner of a hybrid hub can also enroll individual author and moderator keys.
+
+!!! warning "Plan the migration before enrolling"
+    Existing records without valid dual proofs fail the next verified merge. Back up the hub, arrange for authors to migrate their records and allow about 7 KB of extra space per record. The roster must remain in future roots. This policy works best when the owner can verify and enroll every signer.
+
+1. On each signing device, select the author's xID. Call [`recordSigningKey`](../api/identity.md#recordsigningkey) with `[]` from the hub or `[hubAddress]` from an authorized merger. The result includes `hub`, `signer`, `v`, `ml_dsa_65` and `fingerprint`. The node derives the key from the profile's master seed, canonical hub address and signer address.
+2. Confirm the hub, signer address and fingerprint with each signer over an independent trusted channel. The fingerprint is the lowercase SHA-256 hex digest of the decoded public key.
+3. On the publishing node with the accepted root loaded, edit the root `content.json` on disk. Add the following top-level map, replacing the placeholders with each signer's full 43-character account address and verified fingerprint. A page cannot edit this roster with `fileWrite`.
+
+    ```json title="content.json (excerpt)"
+    {
+      "epix_record_keys": {
+        "<signer address>": "<64 lowercase hex characters>"
+      }
+    }
+    ```
+
+4. Sign and verify with `epix-server siteSign "$ADDRESS"` and `epix-server siteVerify "$ADDRESS"`. Check the roster, then run `epix-server sitePublish "$ADDRESS"`. Clients must pass the exact merge file path to `recordSign` as shown below. All directory permissions still apply.
+
+To add a signer, publish a new root with their entry. To retire one permanently, change their fingerprint to JSON `null`. Reverification then rejects their historical records too. Replacing a lost key requires a new signer address.
+
 ### Create, edit and delete
 
-Every write is the same three calls: `recordSign`, `fileWrite` with a container that holds just the new record, and `sitePublish` for the user's `content.json`. The node merges the record into the file on disk.
+Pass the file's exact inner path to [`recordSign`](../api/identity.md#recordsign). For a merger, use `[record, innerPath, hubAddress]` with the path relative to the hub. Use the merged path for `fileWrite` and `sitePublish`. The example below runs on the hub itself.
+
+Hybrid hubs with a record roster require this path. Other hubs can also require `ctx` by signing `"record_context": "required"` into the root. Migrate older context-free records before enabling it, since they will stop verifying.
 
 ```js title="js/records.js"
 const dirOf = (info) => "data/users/" + info.xid_directory;
@@ -413,9 +458,10 @@ function randomNonce() {
 }
 
 async function saveRecord(info, file, record) {
-  const signed = await Page.cmd("recordSign", [record]);
+  const path = dirOf(info) + "/" + file;
+  const signed = await Page.cmd("recordSign", [record, path]);
   const container = { record_format: "epix-orset-1", post: [signed] };
-  await Page.cmd("fileWrite", [dirOf(info) + "/" + file, toBase64(JSON.stringify(container))]);
+  await Page.cmd("fileWrite", [path, toBase64(JSON.stringify(container))]);
   await Page.cmd("sitePublish", { inner_path: dirOf(info) + "/content.json" });
   return signed;
 }
@@ -437,6 +483,8 @@ function addComment(info, topicUri, body) {
 async function reviseComment(info, previous, changes, remove) {
   const record = Object.assign({}, previous, changes);
   delete record.sign;                        // post_id, nonce and date_added carry over
+  delete record.ctx;                         // the node sets the context and proofs
+  delete record.epix_record_proof;
   record.clock = Math.max(previous.clock + 1, Date.now());
   record.supersedes = previous.clock;
   record.deleted = remove === true;
@@ -467,17 +515,21 @@ The node merges a `fileWrite` into the file on disk only once the file is declar
 
 ### Moderation tombstones
 
-A record with `deleted: true` and `moderated: true` may be signed by any allowed signer of the directory, for example an admin named in the rules' `signers`. It carries the target item's own `post_id`, `nonce` or `key`, and `date_added`, and is written into the target user's file. It can only hide an item, in the database and in feed views. The node shows a content version only from the item's creating author, so a moderator or hub owner can delete another person's item but not replace it. (On EpixNet v0.6.8 a content version from another allowed signer that reuses the item's `post_id` can replace it, and a moderator's tombstone hides the item in the database but not in feed views.) The full flow is `moderateDelete` in [Epix Talk's `js/User.js`](https://github.com/EpixZone/EpixTalk-Xite/blob/main/js/User.js).
+Any allowed signer of the directory can create a record with `deleted: true` and `moderated: true`. Carry over the target item's `post_id`, `nonce` or `key`, and `date_added`. Set `target_author` to the original author's address so that the tombstone applies only to that author's item. Sign for the target user's exact merge file and write it there. On a hub that requires hybrid records, the moderator also needs their own enrolled key. The tombstone hides the item in database and feed views. Only the original author can supply a replacement body.
 
 ### Read them
 
 Map the file into the database with `fold_crdt`, and query the table. Only live records are inserted.
 
 ```json title="dbschema.json (excerpt)"
-".+/comments.json": {
-  "to_table": [{ "node": "post", "table": "comment" }],
-  "file_name": "data.json",
-  "fold_crdt": "post"
+{
+  "maps": {
+    ".+/comments.json": {
+      "to_table": [{ "node": "post", "table": "comment" }],
+      "file_name": "data.json",
+      "fold_crdt": "post"
+    }
+  }
 }
 ```
 

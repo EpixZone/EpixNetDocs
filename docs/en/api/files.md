@@ -1,5 +1,5 @@
 ---
-description: Reference for the EpixFrame file commands. Read, write, sign, delete and list files in a xite, download optional files on demand, upload big files, read other xites with a Cors grant, and manage optional file storage.
+description: Read and write Xite files, refresh signed user directories with userSync, download optional files, upload large files and manage local storage with EpixFrame.
 ---
 
 # File commands
@@ -94,8 +94,31 @@ Notes:
 - The handler reads only `inner_path`. The `timeout` and `priority` options that `epixFrame.fileNeed(path, opts)` can send are ignored.
 - **Optional files are opt-in.** When the visitor has turned off on-demand optional downloads for the xite and the file is not on disk, the command fails with `Optional file downloads are disabled for this xite`. The node also asks the visitor, in a wrapper dialog, whether to enable optional downloads. It asks once per xite per session. If the visitor accepts, the node enables the setting and fetches that file.
 - Concurrent requests for the same file share one download.
+- A page calling `fileNeed` does not by itself queue a persistent retry. A visitor can [select a whole optional file](../build/files.md#pending-downloads) for the node to retry after they leave.
 - Other errors: `file not declared in content.json`, `<path> has no b3 and cannot be fetched` (the signed entry lacks the hash that EDX transfers need, so the owner must re-sign), and transfer errors when no reachable peer can supply the file.
 - Media elements usually do not need this command: an `<img>`, `<audio>` or `<video>` that points at an optional file makes the node fetch it. See [Files and media](../build/files.md).
+
+### userSync
+
+Refreshes specific signed user directories on a Xite that enables [EDX Selective User Sync](../build/user-content.md#selective-user-sync). The node refreshes the shared rules, requests the selected manifests and fetches their required files. Optional files follow the visitor's download settings.
+
+Call from the active Xite's own wrapper session. Its verified root must opt in. A public gateway visitor cannot perform this lookup. The command rejects `as`, other Xite addresses, raw paths and extra parameters. The built-in xID directory uses separate channel permissions for key lookups.
+
+| Parameter | Type | Required | Description |
+| --- | --- | --- | --- |
+| `users` | array of strings | yes | 1–64 directory names, each a canonical lowercase `.epix` name or a valid lowercase 43-character `epix1…` identity address. Use the form the Xite stores under `data/users/`. |
+
+Pass an object containing only `users`. The command resolves with `"ok"` when the refresh finishes. A peer may lack the requested directory, and a previous copy may still be on disk. Check the local file before displaying it.
+
+```js
+async function readProfile() {
+  await epixFrame.cmd("userSync", { users: ["alice.epix"] });
+  const text = await epixFrame.cmd("fileGet", ["data/users/alice.epix/data.json", false]);
+  return text == null ? null : JSON.parse(text);
+}
+```
+
+Serving peers can see the identifiers requested. A lookup is a one-time refresh. The node allows 256 user requests per Xite per minute and counts duplicates once within a batch. Requests for a recently refreshed, installed manifest share the result for 15 seconds. A missing directory can be retried immediately within the rate limit.
 
 ### fileRules
 
@@ -124,12 +147,14 @@ For any other path:
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `signers` | array of strings | For a path under `data/users/`: the visitor's selected identity address, or an empty array when browsing without an identity. Otherwise the `signers` list of the root `content.json`, or the xite address when there is none. |
-| `signers_required` | number | The root `signers_required` value. Default `1`. |
+| `signers` | array of strings | Under `data/users/`, the selected identity address or an empty array for anonymous browsing. Elsewhere, the root signer list or the Xite address by default. A query for `content.json` includes the canonical owner address. |
+| `signers_required` | number | For the root, the verified threshold from `signs_required` or its legacy alias `signers_required`. Defaults to `1`. The generic result for other paths uses `1`. |
 | `user_contents` | object or null | The root `user_contents` rules, when present. |
 | `cert_signers` | object | Empty. |
 | `max_size` | number | `10485760`. |
 | `files_allowed` | string | `".*"`. |
+
+On a hybrid root the owner supplies both signatures for one mandatory approval. A threshold of two needs another authorized signer. For a protected child, check the signed include's policy before planning an edit. See [co-signers and directory access](../build/signing-access.md).
 
 ```js
 var info = await epixFrame.siteInfo();
@@ -243,14 +268,11 @@ Writes a file into the xite. The change is a local draft until the `content.json
 **Returns:** `"ok"`.
 
 ```js
-// The write-then-publish pattern for a visitor's own data file.
+// Replace the visitor's own profile on a Xite that accepts data.json.
 var info = await epixFrame.siteInfo();
+if (!info.xid_directory) throw new Error("Choose an xID first");
 var path = "data/users/" + info.xid_directory + "/data.json";
-
-var raw = await epixFrame.fileGet(path, { required: false });
-var data = raw ? JSON.parse(raw) : { topics: [] };
-data.topics.push({ topic_id: Date.now(), title: "Hello", added: Math.floor(Date.now() / 1000) });
-
+var data = { bio: "I build model trains." };
 await epixFrame.fileWrite(path, toBase64(JSON.stringify(data, null, 1)));
 await epixFrame.cmd("sitePublish", { inner_path: path });
 ```
@@ -259,9 +281,10 @@ Notes:
 
 - **The database follows signed content.** The node builds the xite's database only from files that a signed manifest covers and whose bytes match the signed hash. A draft you have just written no longer matches, so do not expect [`dbQuery`](database.md#dbquery) to show the change until the covering `content.json` is signed. `sitePublish` signs by default, so query again when it answers.
 - **Events skip the writer.** The `setSiteInfo` event with `["file_done", inner_path]` that announces a changed file goes to other pages open on the same xite. The connection whose command caused the change does not receive it.
-- **Signed merge files are merged, not replaced.** If the path is a declared merge file (for example `posts.json` in the official xites), the node unions the records you write with the records already on disk, so a stale page cannot wipe newer records. The content must be valid JSON, otherwise the error is `merge file not JSON: ...`. See [Signed merge files](../build/files.md#signed-merge-files).
+- **Signed merge files.** If the path is a declared merge file, the node combines your signed records with those already on disk. On a hub with `epix_record_keys`, the node checks [hybrid record proofs](../build/files.md#hybrid-merge-records) even for a local merge draft.
+- **Protected credentials.** A page editing the root must preserve `epix_publisher` and `epix_record_keys`. Attempts to change or remove them fail with `Cannot remove or change hybrid credentials through file edits`.
 - **Previous versions.** Before overwriting a `.json` file the node keeps the previous version as `<name>.json-old` when no such copy exists yet. It uses the copy to send peers a compact change on the next publish. You may see these files in `dirList` and `fileList` results. Leave them alone.
-- **No size check at write time.** Size and file name rules are enforced when the manifest is signed and when other nodes verify it. Read the limits first with [`fileRules`](#filerules).
+- **Check quotas before writing.** Size and file name rules are enforced when the manifest is signed and when other nodes verify it. Read the limits first with [`fileRules`](#filerules).
 - Errors include `fileWrite: inner_path required`, `fileWrite: content_base64 required`, `fileWrite: invalid base64`, the xID and gateway errors described at the top of this page, and `unknown xite`.
 
 ### fileWriteSign
@@ -270,7 +293,7 @@ Replaces an existing file and signs the `content.json` that covers it as one tra
 
 Use it for shared settings files where a separate `fileWrite` followed by `siteSign` could leave a half-applied edit, such as the moderation settings of a forum. It is not a general replacement for `fileWrite`.
 
-**Permission:** none. Signing needs a key: the xite's saved private key, a key you pass, or the visitor's selected xID identity. The signer must be allowed by the rules of the governing manifest.
+The signer must be allowed by the governing manifest. For a `hybrid_owner` include, the node needs the matching publisher seed as well as the owner's classical key. A directory delegate signs through **Directory publishing** in the sidebar.
 
 | Parameter | Type | Required | Description |
 | --- | --- | --- | --- |
@@ -287,6 +310,7 @@ Parameters are read from the object form only.
 // Adapted from Epix Talk's admin settings editor.
 var path = "data/admin/admin-settings.json";
 var raw = await epixFrame.fileGet(path, { required: false });
+if (raw == null) throw new Error("Settings are unavailable");
 var settings = JSON.parse(raw);
 settings.pinned_topic_uris.push("42_alice.epix");
 

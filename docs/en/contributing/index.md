@@ -272,8 +272,8 @@ Changes reach `main` only through pull requests. A branch ruleset blocks direct 
 
 | Workflow | Jobs | What a failure usually means |
 | --- | --- | --- |
-| **CI** | Build & test, SQLite wrapper regressions, Android shell regressions, Linux packaging (Ubuntu 22.04 and 24.04), Windows filesystem and time regressions, Apple filesystem regressions, Mobile feature profiles, iOS bridge authorization regressions, EVX sandbox (macOS), EVX Pulley library (iOS) | The workspace does not compile with `--locked` and `-D warnings`, a test group failed, or a dependency leaked into a platform profile that must not have it |
-| **Security scan** | cargo audit, cargo deny, osv-scanner, semgrep, gitleaks, EVX boundary fuzz smoke | A dependency has a new advisory, a secret-like string was committed, or a fuzz target crashed |
+| **CI** | Build & test, SQLite wrapper regressions, Android shell regressions, Linux packaging (Ubuntu 22.04 and 24.04), Windows filesystem and time regressions, Apple filesystem regressions, Mobile feature profiles, iOS bridge authorization regressions, EVX sandbox (macOS), EVX iOS libraries and simulator wakes, ECX symbolic protocol and state proofs | The workspace does not compile with `--locked` and `-D warnings`, a test group failed, or a dependency leaked into a platform profile that must not have it |
+| **Security scan** | cargo audit, cargo deny, osv-scanner, semgrep, gitleaks, EVX boundary fuzz smoke, wallet signing dependency audit | A dependency has a new advisory, a secret-like string was committed, or a fuzz target crashed |
 | **CodeQL** | Analyze (Rust) | A new code scanning alert |
 | **SonarCloud** | native-coverage, browser-coverage, sonarcloud | The SonarCloud quality gate on new code, for example duplication or cognitive complexity |
 | **EVX platform acceptance** | Linux native confinement (x86-64 and arm64), Windows portable core, Windows native EVX | EVX confinement or its portable core regressed on a platform |
@@ -325,9 +325,9 @@ A pull request that changes user-visible behavior should update the matching doc
 
 Maintainers cut releases. You do not need any of this to contribute, but it helps to know how a merged change reaches users. The full procedure is in [`packaging/RELEASING.md`](https://github.com/EpixZone/EpixNet/blob/main/packaging/RELEASING.md).
 
-- **A version tag starts a release.** Pushing a tag that starts with `v`, such as `v0.6.8`, runs the **Release** workflow. Publishing a release or pre-release from the GitHub interface runs it as well.
+- **A version tag starts a release.** Pushing a tag that starts with `v` runs the **Release** workflow. Publishing a release or pre-release from the GitHub interface runs it as well.
 - **The version comes from the tag.** The leading `v` is stripped and passed to the build as `EPIX_VERSION`. A development build without that variable reports the latest reachable git tag, and every build is stamped with its short commit hash. The version appears in the Dashboard's **Settings** panel, and both values are in the `version` and `rev` fields of `serverInfo`.
-- **One job per platform.** The workflow builds a signed and notarized macOS disk image, Linux packages (`.deb`, `.rpm`, `.AppImage` and a tarball, with a `SHA256SUMS` file), a Windows installer signed through Azure Trusted Signing, and an Android APK. The desktop packages bundle a pinned Firefox ESR and the pinned wallet build.
+- **One job per platform.** The workflow builds a signed and notarized macOS disk image, Linux packages (`.deb`, `.rpm`, `.AppImage` and a tarball, with a `SHA256SUMS` file), a Windows installer and portable ZIP, and a direct Android APK. With signing credentials, the Android job also produces the Play bundle. See [APK or Play bundle](../start/install-android.md#apk-or-play-bundle) for the different Dashboard defaults. The desktop packages bundle a pinned Firefox ESR and the pinned wallet build.
 - **The artifacts attach to a GitHub release.** The intended flow is to publish a pre-release, test the attached binaries, and then mark that same release as the latest, which keeps the tested files untouched.
 - **Test builds need no tag.** The **Build** workflow is started by hand from the Actions tab for all platforms or one. It needs no signing secrets and attaches unsigned artifacts to the run.
 
@@ -356,7 +356,7 @@ The official xites are ordinary xites, written in plain JavaScript with no build
 
 Two points are specific to xites:
 
-- **Merging is not publishing.** A merged pull request changes the source repository only. The xite's owner then signs the new files and publishes them from a node that holds the owner key, and only that reaches other peers. Leave the signatures and file list in `content.json` alone. See [Publishing](../build/publishing.md).
+- **Merging is not publishing.** A merged pull request changes the source repository only. The authorized publishers review, sign and publish the changed manifests before peers can receive them. Leave the signatures and file list in `content.json` alone. See [Publishing](../build/publishing.md).
 - **Follow the xite conventions.** One class per file, wrapped so that nothing leaks into the shared global scope, with libraries vendored in `js/lib/`. [Coding conventions](conventions.md#official-xites) has the details and examples.
 
 To learn how xites work before you change one, start with the [quickstart](../build/quickstart.md) and [Anatomy of a xite](../build/anatomy.md).
@@ -377,7 +377,7 @@ To add or improve a language, copy an existing file, translate the values and le
 
 ## Publish your own xite
 
-You do not need anyone's permission or review to publish on EpixNet. A xite you create is yours: you hold its key, and you sign and publish it yourself. Follow the [quickstart](../build/quickstart.md), and see [Building xites with AI coding agents](../ai/index.md) if you work with an assistant. To help other people find your xite, you can submit it to the [Epix Sites](../start/apps.md#epix-sites) directory, where each listing is a public, signed record tied to the submitter's xID.
+You do not need anyone's permission or review to publish on EpixNet. Your publishing profile holds the keys for a new xite. Back it up before publishing. Follow the [quickstart](../build/quickstart.md), and see [Building xites with AI coding agents](../ai/index.md) if you work with an assistant. To help other people find your xite, you can submit it to the [Epix Sites](../start/apps.md#epix-sites) directory, where each listing is a public, signed record tied to the submitter's xID.
 
 ## Contribute to the docs
 

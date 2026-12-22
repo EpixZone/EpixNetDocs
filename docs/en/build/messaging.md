@@ -4,9 +4,7 @@ description: Private messaging for xites. Channels carry sealed, anonymous messa
 
 # Channels and local profiles
 
-EpixNet gives a xite two messaging systems that the node runs on the page's behalf. **Channels** carry end-to-end encrypted messages between xID identities over an anonymous, rate-limited record pool, and are what Epix Mail is built on. **Local profiles** let a xite create a per-xite identity and exchange signed public messages and small encrypted groups without an xID or any chain access, which is what Epix Mesh Chat uses. This page is for xite authors who want to add private messaging and need to choose between the two, request the right permission, and call the API correctly.
-
-In both systems the keys stay inside the node. A page never sees a private key, a ratchet state or another user's ciphertext: it calls commands through [EpixFrame](../libraries/epixframe.md) and gets decrypted results back.
+Use **private channels** for a persistent inbox addressed by [xID](../start/xid.md), or **local profiles** for public rooms and encrypted groups without registration. Each Xite can use either model. Epix Mail uses channels and Epix Mesh Chat uses local profiles. Both keep private keys in the node and give authorized page code access to plaintext.
 
 !!! info "About the examples"
     The JavaScript on this page assumes the EpixFrame library is loaded and uses `epixFrame`, its ready-made instance. Called without a callback, `epixFrame.cmd()` returns a promise that rejects when the node answers with `{error: "..."}`. Helper names such as `showStatus` and `renderThreadList` stand for your own interface code.
@@ -17,11 +15,11 @@ In both systems the keys stay inside the node. A page never sees a private key, 
 | --- | --- | --- | --- |
 | Identity | A linked [xID](../start/xid.md) (for example `alice.epix`) | A per-xite key pair derived inside the node, no xID needed | The user's xID certificate |
 | Who can read | Only the addressed identities | Public rooms: anyone with the xite. Groups: up to eight members | Anyone with the xite |
-| Visible to observers | Total pool volume, size bucket and day of each record | Sender, timestamp, message ID, ciphertext sizes, number of copies | Everything |
-| Forward secrecy | Yes, after the first message of a session | No | Not applicable |
+| Visible to observers | Pool volume, size bucket, day, names requested from directory peers | Sender, timestamp, message ID, ciphertext sizes, number of key wraps | Everything |
+| Forward secrecy | Ratchet protection after key erasure | No | Not applicable |
 | Works without the chain | No, sending needs a linked xID | Yes | No |
 | Storage | Decrypted index outside every xite directory | Signed `data/users/<author>/data.json` inside the xite | Signed files inside the xite |
-| Permission | `CHANNELS` or `Channels:<app>` | `LOCAL_PROFILE` | None beyond the xite's own rules |
+| Permission | `PRIVATE_CHANNELS` | `LOCAL_PROFILE` | None beyond the xite's own rules |
 | Reference app | Epix Mail | Epix Mesh Chat | Epix Talk, Epix Post |
 
 Use channels for private conversations between named people. Use local profiles for offline or mesh communities where nobody should need a registered name. Use ordinary [user content](user-content.md) for anything meant to be public and searchable.
@@ -33,303 +31,134 @@ Use channels for private conversations between named people. Use local profiles 
 
 ### How channels work
 
-A channel is the encrypted audience a message is addressed to. A direct message is a channel with two members, and a small group is a channel with more. The same machinery carries mail, direct messages and any other private conversation a xite defines.
+Private channels are on by default. The node prepares linked identities even when Epix Mail is absent. The [xID directory](../start/xid.md#public-key-bundles) stores public device keys shared across channels. Each messaging Xite has its own **pool**, a folder of sealed records replicated among peers that serve that Xite. The node scans this pool locally and keeps a separate private inbox, outbox and set of sessions for each Xite.
 
-Four pieces work together:
+Both participants need the **same Xite address**. A conversation started on your Xite appears there, even if the recipient also uses Mail. A clone starts a separate channel. A third-party Xite cannot open the original's messages by copying the pool or passing the same conversation ID.
 
-Envelope
-:   A sealed, size-padded, day-bucketed, anonymous record. Each envelope is posted under a fresh throwaway key, so nothing in it names its author or its recipients.
+### Declare the channel
 
-Pool
-:   The fully replicated set of envelopes. Every node that carries the hub xite holds the whole pool, sharded by week, so fetching a shard reveals nothing about which messages a node cares about.
+Merge these fields into the signed root `content.json`. Keep existing ignore rules and add the pool directory to them. The node handles the pool separately from regular Xite files.
 
-Hub
-:   The xite that hosts the pool and every identity's public key bundle. By default it is the xID manager xite. The node adds it automatically when channels are enabled, so channels work for a user who has never opened Epix Mail.
+```json
+{
+  "channel": { "v": 1, "pool": "channels", "link": "?Thread/{conv_id}" },
+  "pool": {
+    "channels": {
+      "class": "epix-pool-2",
+      "dir": "pool",
+      "since_week": 2971,
+      "fanout": 16,
+      "pow_bits": 20,
+      "pad_buckets": [20480, 40960, 131072],
+      "max_record_bytes": 200000,
+      "max_shard_bytes": 6000000,
+      "sync_order": "newest_first"
+    }
+  },
+  "ignore": "pool/.*"
+}
+```
 
-Private index
-:   A database under the node's private data folder that holds your decrypted threads and messages, the full-text search index and the ratchet sessions. It lives outside every xite directory, so peers cannot fetch it.
-
-When a page sends a message, the node seals it with a pairwise session for each recipient device (X3DH key agreement followed by a Double Ratchet), solves the pool's proof of work, and appends one record to the pool. Every other node receives the record through normal xite synchronization and tries to open it locally. Only nodes that hold a matching key succeed, and they add the message to their private index and notify subscribed pages.
-
-One channel identity exists per linked xID. A node can hold several linked identities, and each has its own keys, its own published bundle and its own inbox. A page's `channel*` commands act as the identity that xite currently uses. Setup is automatic: linking an identity derives its channel keys and publishes its bundle into the hub, retrying while the hub is not synced or the chain is unreachable.
-
-!!! note
-    Because setup is automatic, every linked identity has a public channel bundle unless its channels are turned off on the node's Config page. The existence of that bundle, its identity key and the number of linked devices are public.
-
-### What is and is not hidden
-
-| Property | Status |
-| --- | --- |
-| Message content | Encrypted with ChaCha20-Poly1305 under ratcheted keys. Forward secrecy and post-compromise security apply after the first message of a session. |
-| Sender | Each record is posted under a throwaway key. The sender's own copy is written straight to the private index and never posted. |
-| Recipient | Detection is local trial decryption. Recipient names, conversation IDs and subjects never appear in the pool. |
-| Recipient and device count | Every send packs its destinations into one fixed-width record with eight slots, padded with random dummies. A send to more than eight destinations spans several records, which reveals only that there were more than eight. |
-| Account existence | Public. A linked identity's bundle is published in the hub. |
-| Volume and timing | Total pool volume, each record's size bucket and its day are visible to anyone with the pool. |
-| Send origin | A directly connected peer can see that your node pushed a record. Routing through Tor closes this. A node setting can also add a random send delay. |
-| First message of a session | Protected by the recipient's published prekey only, with no one-time prekeys. A later seed compromise exposes that first message but not the ones after it. |
-
-The node's design document lists where this construction departs from the reference designs (for example, it has no one-time prekeys) and calls for external cryptographic review. Do not describe channels to your users as audited. The construction is summarized in [Channel cryptography](../internals/channels-crypto.md).
+Set `since_week` to the first week of your pool, calculated with `Math.floor(Date.now() / 604800000)` at launch. Keep this number stable across updates. Adapt the link to the route your UI uses for a thread. Sign and publish the root with its canonical address. Verify that the new version is serving before requesting permission.
 
 ### Permissions
 
-A xite must hold a channel grant before any `channel*` command works. There are two forms:
+An eligible pool can replicate before the visitor grants access. Ask for `PRIVATE_CHANNELS` when the user chooses to enable the inbox. This allows page code to read messages and send as the selected identity on **this Xite only**. Public gateway pages cannot use channels.
 
-| Permission | Scope | Typical holder |
-| --- | --- | --- |
-| `CHANNELS` | The whole private inbox, every app | A mail-type client. Epix Mail holds it implicitly. |
-| `Channels:<app>` | Only the threads tagged with `<app>` | Any xite that carries its own private conversations |
-
-`<app>` is a short lowercase token of at most 32 characters, made of `a` to `z`, digits, `_` and `-`, such as `talk`. The app name travels inside the sealed message body, never in the public record, and the recipient's node stores it with the thread. A conversation keeps the app of its first message.
-
-!!! warning "App names are a shared namespace"
-    Every xite granted the same `Channels:<app>` name can read and send in that app's threads. The permission prompt says so. Pick a name specific to your application, and do not rely on the app name as a security boundary between xites.
-
-A xite that holds `ADMIN` also passes the channel gate with full scope. Do not request `ADMIN` for this purpose.
-
-Only the wrapper's prompt can grant a permission. A page asks with `wrapperPermissionAdd`, and the user decides in trusted node UI. See [The wrapper sandbox](sandbox.md) for the full permission model.
+Older `CHANNELS` and `Channels:<app>` grants are inactive. Request fresh consent and remove the old `app` selector and `channelSubscribe` call from clients. The canonical Epix Mail Xite has implicit access to its own pool. A clone needs permission like any other Xite.
 
 ### Request a grant
 
-Check the current permissions first. The wrapper does not answer a string request for a permission that is already granted. EpixNet v0.6.8 also sends no answer when the user dismisses the prompt (later releases answer `{error: "cancelled"}`), so a naive `await` can wait forever. The helper below works with both.
+Use the one-element array form of [wrapperPermissionAdd](../api/wrapper.md#wrapperpermissionadd) so the wrapper also answers when the grant already exists. Handle rejection in the UI and let the visitor keep using public features.
 
-```js title="js/permissions.js"
-// Resolves true once the permission is held, false if the user does not grant it.
-async function ensurePermission(permission, timeoutMs = 60000) {
-  const info = await epixFrame.siteInfo();
-  if (info.settings.permissions.includes(permission)) return true;
+```js
+async function ensurePermission(permission) {
+  const result = await epixFrame.cmd("wrapperPermissionAdd", [permission]);
+  if (result !== "ok") throw new Error("Permission unavailable.");
+}
 
-  return new Promise((resolve) => {
-    const timer = setTimeout(() => resolve(false), timeoutMs);
-    // Pass the permission as a plain string.
-    epixFrame.cmd("wrapperPermissionAdd", permission, (result) => {
-      clearTimeout(timer);
-      resolve(result === "ok");
-    });
-  });
+async function enableInbox() {
+  await ensurePermission("PRIVATE_CHANNELS");
+  return refreshInbox();
 }
 ```
-
-Ask in response to a user action, such as a button labeled "Enable private messages", and explain what the grant allows before the prompt appears. On a public gateway the wrapper answers with an error and shows no prompt, because grants are impossible there.
 
 ### Check the session
 
-`channelSessionInfo` reports whether channels are ready and which identity the page acts as.
+Read [channelSessionInfo](../api/messaging.md#channelsessioninfo) on load if already authorized, after a grant and when the visitor changes identity. Clear stale rows before refreshing. If no identity is selected, offer the [xID picker](../api/identity.md#certxid) on user action.
 
-```js title="js/dm.js"
-const APP = "talk";
+```js
+async function refreshInbox() {
+  renderThreadList([]);
+  const session = await epixFrame.cmd("channelSessionInfo", []);
+  if (!session) return showStatus("Update EpixNet to use private channels.");
+  if (!session.identity) return showStatus("Select or link an xID.");
+  if (session.channel_state !== "ready") return showStatus(session.reason);
+  if (!session.identity.enabled) return showStatus("Channels disabled for this identity.");
 
-async function loadSession() {
-  if (!(await ensurePermission("Channels:" + APP))) return null;
-
-  const session = await epixFrame.cmd("channelSessionInfo", [{ app: APP }]);
-  if (!session.hub_ready) {
-    showStatus("Private messages are still syncing.");
-  }
-  if (!session.identity) {
-    showStatus("Select or link an xID to use private messages.");
-    return session;
-  }
+  const { threads } = await epixFrame.cmd("channelThreads", [{ folder: "all", limit: 50 }]);
+  renderThreadList(threads);
   if (!session.identity.key_bundle_published) {
-    showStatus("Your message keys are still being published.");
+    showStatus("Check channel setup in Config before sending.");
   }
-  setUnreadBadge(session.identity.unread);
-  return session;
 }
 ```
-
-The result contains:
-
-| Field | Meaning |
-| --- | --- |
-| `enabled` | Channels are running on this node |
-| `xite` | Address of the hub xite |
-| `hub_ready` | The hub is present locally with its pool descriptor |
-| `client_xite` | Address of the Epix Mail xite |
-| `identity` | `null` while the xite is browsed without an identity, otherwise an object with `auth`, `xid`, `enabled`, `setup`, `key_bundle_published`, `unread`, `outbox_pending` and `outbox_error` |
-| `identities` | Every held identity with its state and unread count. Empty for a `Channels:<app>` client, which learns nothing about the node's other identities |
-
-With no identity, read commands answer with empty lists and send commands fail with `xID required: select or link an identity for this xite`. See [xID for developers](../web3/xid.md) for how a user selects or links one.
 
 ### Subscribe to events
 
-Call `channelSubscribe` on every page load. The node keeps one registration per xite in memory: it survives a page reload but is lost when the node restarts, and a later call replaces the earlier one, scope included. (Epix Mail is registered automatically when the node starts.) Command details are in the [messaging API reference](../api/messaging.md).
+Listen for `channelEvent` on the existing wrapper connection. Events name the owning address in `channel`. Refresh the affected view after a change and reload state on reconnect. Escape all message text, subjects and snippets.
 
-```js title="js/dm.js"
-async function subscribe() {
-  await epixFrame.cmd("channelSubscribe", [{ app: APP }]);
-
-  epixFrame.on("request", (cmd, message) => {
-    if (cmd !== "channelEvent") return;
-    const event = message.params;
-    if (event.type === "new_message") {
-      refreshThreads();
-      notifyUser(event.from_xid, event.subject);
-    } else if (event.type === "setup") {
-      // This identity's keys just landed in the hub.
-      loadSession();
-    }
-  });
-}
+```js
+epixFrame.on("request", (cmd, message) => {
+  if (cmd !== "channelEvent") return;
+  if (["new_message", "sent_copy", "outbox", "setup"].includes(message.params.type)) {
+    refreshInbox().catch(error => showStatus(String(error)));
+  }
+});
 ```
-
-Event types:
-
-| `type` | Sent when | Fields |
-| --- | --- | --- |
-| `new_message` | A message was decrypted and indexed | `identity_id`, `xid`, `auth`, `app`, `conv_id`, `from_xid`, `subject`, `snippet`, `unread`, `pending` |
-| `setup` | An identity's key bundle was published into the hub | `identity_id`, `xid`, `auth`, `state` |
-| `migrated` | Legacy mail was imported into the private index | `imported`, `identity_id`, `xid`, `auth`, `app` |
-
-An event reaches a xite only when the xite's app scope matches and the identity the message landed in is the one the xite currently acts as. A `pending` value above zero means earlier messages of the conversation are still arriving out of order.
 
 ### Look up recipients and send
 
-Before sending, check that each recipient can receive channel messages. `channelKeyLookup` is a local read of data the node has already synced.
+An explicit [channelKeyLookup](../api/messaging.md#channelkeylookup) can reveal the requested names to directory peers. Wait until the visitor chooses a recipient. Sending also checks the recipient's devices, so the lookup is optional.
 
-```js title="js/dm.js"
+```js
 async function sendMessage(recipients, subject, body, convId) {
-  const lookup = await epixFrame.cmd("channelKeyLookup", [recipients]);
-  for (const [xid, state] of Object.entries(lookup)) {
-    if (state.revoked) throw new Error(xid + " has been revoked.");
-    if (!state.has_bundle) throw new Error(xid + " cannot receive private messages yet.");
-  }
-
-  const options = { app: APP };
-  if (convId) options.conv_id = convId; // reply in an existing conversation
-
-  const result = await epixFrame.cmd("channelSend", [recipients, subject, body, options]);
-  // result: { ok, conv_id, recipients, envelopes, delivery }
-  return result;
-}
-```
-
-Recipient names are normalized, so `alice` and `alice.epix` are the same recipient. `conv_id` is a 32-character hexadecimal string. Omit it to start a new conversation and pass the one returned by an earlier send, or carried on a thread row, to reply.
-
-The `delivery` field is `published` when the record was appended to the pool right away, or `queued` when it was accepted into the node's durable outbox and will be delivered in the background. Neither value means a person has read the message.
-
-Sending can take a noticeable moment because the node computes the pool's proof of work for each record. Show progress in your interface and do not resend on a slow response.
-
-### Read threads and conversations
-
-```js title="js/dm.js"
-async function refreshThreads() {
-  const { threads } = await epixFrame.cmd("channelThreads", [
-    { folder: "all", offset: 0, limit: 50, app: APP },
-  ]);
-  renderThreadList(threads);
+  const params = [recipients, subject, body];
+  if (convId) params.push(convId);
+  const result = await epixFrame.cmd("channelSend", params);
+  if (result.waiting.length) showWaitingForKeys(result.msg_id, result.waiting);
+  showDelivery(result.delivery);
+  return result.conv_id;
 }
 
-async function openConversation(convId) {
+async function readThread(convId) {
   const { messages } = await epixFrame.cmd("channelConversation", [{ conv_id: convId }]);
-  renderMessages(messages); // oldest first
+  renderMessages(messages);
   await epixFrame.cmd("channelMarkRead", [convId, true]);
 }
 ```
 
-Thread rows carry `thread_id`, `conv_id`, `peer_xid`, `members`, `subject`, `snippet`, `last_ms`, `msg_count`, `unread`, `starred`, `archived` and `app`. Message rows carry `msg_id`, `dir`, `sender_xid`, `subject`, `body`, `sent_ms`, `received_ms` and `read`.
+Pass an array of names such as `["alice.epix"]`. Include the recipients again on replies. Keep the send button disabled until the node replies. An accepted message has a local `msg_id`. Use it for [retry and cancellation](../api/messaging.md#channelsendagain).
 
-Treat every subject, body and name as untrusted text. Insert it with `textContent`, never as HTML.
+| State | What to show |
+| --- | --- |
+| `published` | A pool peer acknowledged storage. Recipient delivery and reading remain unknown. |
+| `queued` | The node will retry. Resubmitting can create duplicates. |
+| `waiting` | No recipient could be reached yet. The node will retry when keys become available. |
 
-### Command summary
+Check the `waiting` array for partial sends in any state. A message can reach Alice while still waiting for Bob. For the Outbox badge use `identity.outbox.pending_messages` and list pending messages with [channelOutbox](../api/messaging.md#channeloutbox).
 
-All commands are refused without a channel grant, and on a public gateway they are refused for every page (`Channels are unavailable on public gateways`). A `Channels:<app>` client is confined to its own app for thread lists, contacts, sent mail, search, sends and conversation commands, and asking for another app is an error. A full grant reads every app by default and sends as `mail` by default.
+### Admission, proof of work and rate limit nullifiers { #admission-proof-of-work-and-rate-limit-nullifiers }
 
-| Command | Parameters | Result |
-| --- | --- | --- |
-| `channelSessionInfo` | `[{app?}]` | Session object described above |
-| `channelSubscribe` | `[{app?}]` | `{ok, app}` and registers the xite for `channelEvent` |
-| `channelKeyLookup` | `[[xid, ...]]` | Map of xID to `{has_bundle, revoked, devices}` |
-| `channelContacts` | `[{app?}]` | List of `{xid}` for peers in existing threads of the app in scope |
-| `channelSend` | `[recipients, subject, body, {conv_id?, app?}]` | `{ok, conv_id, recipients, envelopes, delivery}` |
-| `channelThreads` | `[{folder?, offset?, limit?, app?}]` | `{threads}`, newest first. `folder` is `all` (every unarchived conversation, the default), `starred` or `archived` |
-| `channelSent` | `[{offset?, limit?, app?}]` | `{messages}`, your own sent messages, newest first |
-| `channelConversation` | `[{conv_id}]` | `{messages}`, oldest first |
-| `channelSearch` | `[query, limit?, {app?}]` | `{results}` from the local decrypted index |
-| `channelMarkRead` | `[conv_id, read?]` | `{ok}` |
-| `channelSetConvState` | `[conv_id, {starred?, archived?}]` | `{ok}` |
-| `channelDeleteLocal` | `[conv_id]` | `{ok}`, removes the conversation from this node's index only |
-| `channelRlnStatus` | `[]` | Admission and retention status, described below |
-| `channelIdentitySetup` | `[{auth_address?}]` | Re-runs key setup for the identity in scope |
-| `channelIdentityStatus` | `[{auth_address?}]` | Status object for the identity in scope, or `null` |
-| `channelIdentitySetEnabled` | `[auth_address, enabled]` | Turns channels on or off for one held identity. Requires `ADMIN` |
-
-Commands that take an identity act as the one the xite currently uses. With a full grant, an explicit `{auth_address}` or `{xid}` in the first object parameter names another identity the node holds. A `Channels:<app>` client can act only as its own xite's identity, and naming another one is an error. Full parameter and result details are in the [messaging API reference](../api/messaging.md).
-
-Read state, stars, archives and local deletion are per node. They are not synchronized between a user's devices.
-
-### Admission: proof of work and rate limit nullifiers
-
-The pool has no list of permitted writers, because that would identify senders. Instead, every record must satisfy an anonymous admission rule declared in the hub's signed `content.json`.
-
-Proof of work
-:   Each record carries a nonce such that a double SHA-256 hash of its payload has a required number of leading zero bits (`pow_bits` in the pool descriptor). The node solves this for you when a page calls `channelSend`. The hub's current descriptor sets `pow_bits` to 20.
-
-Rate limit nullifiers
-:   A pool can also set `rln_required`. Each record must then carry a zero-knowledge proof that the sender is a member of an owner-signed roster and has not exceeded a per-epoch allowance, without revealing which member sent it. An epoch is one UTC day. A record's cost is its size bucket: the smallest padding bucket costs one unit, and a bucket `k` times larger costs `k` units. The node keeps a usage ledger and refuses to send once the allowance is spent, so an unmodified client cannot overspend by accident. The allowance is per node and shared by every identity the node holds, while membership is per identity.
-
-`channelRlnStatus` tells a page which rule applies so it can show a usage bar:
-
-```js
-async function showSendAllowance() {
-  const status = await epixFrame.cmd("channelRlnStatus", []);
-  if (status.rln_required) {
-    showAllowance(status.units_used, status.unit_limit, status.resets_in_secs);
-  }
-}
-```
-
-For a pool that only requires proof of work, the result is `{rln_required: false, retention_weeks}`. When `rln_required` is true it also carries `member`, `unit_limit`, `units_used`, `units_remaining`, `epoch` and `resets_in_secs`. Design for both cases, since the hub owner controls the descriptor.
+Nodes require at least 16 proof-of-work bits, padding buckets drawn from 20,480, 40,960 and 131,072 bytes, and at most 256 MiB per week across the shards (`fanout × max_shard_bytes`). A pool below these requirements can show `below_floor`. The example above uses proof of work alone. A pool can also require a rate limit nullifier (RLN) proof. Read [channelRlnStatus](../api/messaging.md#channelrlnstatus) for membership and the remaining daily allowance.
 
 ### Limits
 
-| Limit | Value |
-| --- | --- |
-| Destinations per record | 8 slots. Larger sends span several records. |
-| Padding buckets in the hub descriptor | 8192, 32768 and 131072 bytes |
-| Largest record in the hub descriptor | 200000 bytes |
-| Fixed overhead per record | About 4.4 KB of slots, so the smallest record is about 8 KB |
-| App name | 1 to 32 characters |
-| Default history backfill | 4 weeks at start, extended automatically after a long absence |
-
-A message that does not fit the largest padding bucket is refused. Channels carry text. To share a file, publish it through the xite (see [Files and media](files.md)) and send a reference.
-
-### Multiple devices and identities
-
-A name such as `alice.epix` can have more than one linked identity, typically one per device. Each device derives its own channel keys from its own node and publishes its own bundle. A send resolves every active device bundle for each recipient and seals a slot for each one in the same record, so the recipient can read and reply on whichever device they use.
-
-Things to know when you design for this:
-
-- A message from a device whose bundle has not yet synced to your node is deferred, not dropped. It is indexed once the bundle arrives.
-- Revocation is applied per device and per name, using the chain's view of the identity. A send to a revoked name fails with an error.
-- A node that holds two identities addressed by the same record delivers the message to both inboxes.
-- Unread counts and conversation flags are per device.
-
-### How Epix Mail uses channels
-
-![Epix Mail showing a conversation list and an open thread](../img/screenshots/app-mail.png)
-
-Epix Mail is a thin client. Its whole data layer is one file, `js/Channel.js`, that wraps the commands above in promises. All sealing, trial decryption, indexing and search happen in the node. The mail xite itself stores no messages.
-
-Patterns worth copying from it:
-
-- Call `channelSessionInfo` with `{app: "mail"}` on load and render an onboarding banner from `identity.setup` and `key_bundle_published` instead of asking the user to generate keys.
-- Pass `app` on every read so another application's threads never appear in the mail view.
-- Ignore a `channelEvent` whose `app` or `xid` does not match the current view, because an identity switch can race an event.
-- On `new_message`, invalidate the thread list and raise a notification with `wrapperWebNotification`.
-- Check `channelKeyLookup` while the user types a recipient, so an unreachable name is reported before they write the message.
+A send can include up to 64 distinct names. Each record has eight device slots. Several devices on one name, including the sender's linked devices, can increase the number of records. The encrypted body and protocol overhead must fit an allowed bucket. For large attachments, design a separate encrypted transfer. Ordinary Xite files are public.
 
 ### Node settings that affect channels
 
-These are operator settings on the node's Config page, not something a xite can change. They explain behavior your users may report.
-
-| Setting | Default | Effect |
-| --- | --- | --- |
-| `channel_enabled` | on | Turns channels off entirely. Every `channel*` command then fails with `channels are not enabled`. |
-| `channel_backfill_weeks` | 4 | Weeks of pool history fetched at start. `0` means all. |
-| `channel_send_jitter_max_secs` | 0 | Delays each send by a random time up to this many seconds, so `delivery` is always `queued`. |
-| `channel_burst_jitter_max_secs` | 60 | Spreads the extra records of a send to more than eight destinations. |
-| `channel_feed_snippets` | off | Shows message snippets in the Dashboard feed. |
+Revoking permission in the sidebar, pausing a Xite or removing it stops private processing and notifications. The node keeps local history and pending records. Removing a third-party Xite clears its grant. When access resumes, the node scans retained records and retries pending delivery. Missed openers and expired keys can leave gaps. See [Channel cryptography](../internals/channels-crypto.md) for retention, backup limits and what observers can learn.
 
 ## Local profiles
 
@@ -341,7 +170,9 @@ A local profile belongs to one xite address and one EpixNet user. Different xite
 
 The node writes only one file for the user, `data/users/<local-author>/data.json`, and signs that directory's `content.json`. Messages therefore travel with the xite through ordinary signed synchronization, and reads accept only verified manifest chains and exact file hashes. Unsigned files and invalid signatures never become chat records.
 
-Public messages are signed and readable by anyone who has the xite. Private groups use the node's ECIES encryption: each member gets an independently encrypted copy of every message, including the sender for history.
+Public messages are signed and readable by anyone who has the xite. Version 2 profiles (`epix-local-profile/2`) use both secp256k1 and ML-DSA-65 signatures. For private groups the node encrypts each message once with ChaCha20-Poly1305 and wraps its content key separately for each member, including the sender, using X-Wing (X25519 and ML-KEM-768).
+
+**Upgrading existing profiles.** The first write upgrades an unlinked profile while keeping its author address. For a profile with an old xID link, select the same linked identity and run [localProfileLinkXid](../api/messaging.md#localprofilelinkxid). Existing history retains its original protection. Upgrade every member and create a new group before sending again. Earlier clients cannot read upgraded documents.
 
 ### Prepare the xite
 
@@ -369,15 +200,14 @@ The xite needs an owner-signed `data/users/content.json`, included by the root, 
 Reference it from the root `content.json`:
 
 ```json title="content.json (excerpt)"
-"includes": {
-  "data/users/content.json": {
-    "signers": ["<address>"],
-    "signers_required": 1
+{
+  "includes": {
+    "data/users/content.json": {}
   }
 }
 ```
 
-Keep the rule limited to `data.json` and keep a size limit. Sign the root and the user content rules, then publish. The commands are covered in [Publishing](publishing.md), and the rule format in [User content](user-content.md).
+For a hybrid owner that requires both signatures on the user rules, set `"hybrid_owner": true` inside the include. Keep the rule limited to `data.json` and keep a size limit. Sign the root and the user content rules, then publish. The commands are covered in [Publishing](publishing.md), and the rule format in [User content](user-content.md).
 
 ### Permission and availability
 
@@ -427,7 +257,7 @@ Result shapes:
 
 | Object | Fields |
 | --- | --- |
-| Profile | `author`, `display_name`, `encryption_key`, `own`, `signed_profile`, `xid` (`{name, status}` or `null`) |
+| Profile | `protocol`, `author`, `display_name`, `encryption_key`, `own`, `signed_profile`, `xid` (`{name, status}` or `null`) |
 | Public message | `kind` (`"public"`), `id`, `author`, `display_name`, `room`, `text`, `sent_at`, `own` |
 | Private message | The group fields (`group_id`, `title`, `members`, `own_member`) plus `kind` (`invitation` or `message`), `id`, `author`, `display_name`, `text`, `sent_at`, `own` |
 | Group | `group_id`, `title`, `members` (profile objects), `own_member` |
@@ -445,6 +275,7 @@ Create a profile, asking for the permission only at that point:
 ```js title="js/app.js"
 async function createProfile(displayName) {
   let info = await epixFrame.cmd("localProfileInfo", {});
+  if (!info) throw new Error("Update EpixNet to use local profiles.");
   if (!info.granted) {
     await ensurePermission("LOCAL_PROFILE");
     info = await epixFrame.cmd("localProfileInfo", {});
@@ -478,9 +309,12 @@ async function createGroup(title, chosenAuthors, data, limits) {
   if (!chosenAuthors.length || chosenAuthors.length >= limits.group_members) {
     throw new Error("Choose between 1 and " + (limits.group_members - 1) + " other people.");
   }
-  const profiles = data.profiles
-    .filter((profile) => chosenAuthors.includes(profile.author))
-    .map((profile) => profile.signed_profile);
+  const selected = data.profiles.filter(profile => chosenAuthors.includes(profile.author));
+  if (selected.length !== chosenAuthors.length ||
+      selected.some(profile => profile.protocol !== "epix-local-profile/2")) {
+    throw new Error("Refresh the profiles and check that everyone has upgraded.");
+  }
+  const profiles = selected.map(profile => profile.signed_profile);
   const result = await epixFrame.cmd("localProfileGroupCreate", { title, profiles });
   return result.record.group_id;
 }
@@ -531,7 +365,7 @@ A profile's `xid` object carries a `name` and a `status` of `verified`, `stale`,
 
 ### Privacy and limits
 
-Public profiles, public messages and signed user metadata are public xite data. Private message bodies, group titles and member lists are inside authenticated ciphertext. The outer envelope still exposes the sender, the timestamp, the message ID, the ciphertext sizes and the number of copies. It does not list recipient identities.
+Public profiles, public messages and signed user metadata are public xite data. Private message bodies, group titles and member lists are inside authenticated ciphertext. The outer envelope still exposes the sender, the timestamp, the message ID, the ciphertext sizes and the number of key wraps. It does not list recipient identities.
 
 !!! warning "No forward secrecy"
     Local profile groups do not provide forward secrecy. A compromised master seed can decrypt retained history, and a recipient can copy or disclose plaintext. Group membership is immutable: create a new group to add or remove members, and note that this does not revoke copies that former members already hold.
@@ -544,12 +378,13 @@ Public profiles, public messages and signed user metadata are public xite data. 
 | Group title | 120 bytes |
 | Public records kept per user | 128 |
 | Private records kept per user | 32 |
+| Version 2 request or record | 288 KiB |
 | User document size | 512 KiB |
 | Documents attempted and accepted per list | 128 attempted, 64 accepted, 8 MiB read |
-| Signature checks per list | 512 |
+| Messages checked per list | 512 |
 | Decrypt attempts per list | 256 |
 
-When a history limit is reached, the oldest records are removed. This is bounded chat history, not an archive. Read the live values from `localProfileInfo().limits` (`group_members`, `text_bytes`, `document_bytes`, `public_history`, `private_history` and the list budgets) instead of hard-coding them.
+When a history limit is reached, the oldest records are removed. Back up any messages you need to keep. Read the live values from `localProfileInfo().limits` (`group_members`, `text_bytes`, `document_bytes`, `public_history`, `private_history` and the list budgets) instead of hard-coding them.
 
 Restoring the same user backup or master seed restores the keys. Recovering the saved profile and message history also needs the xite data, either from a backup or from peers. A seed alone cannot reconstruct messages that no peer or backup retains.
 
@@ -560,9 +395,8 @@ The API does not expose private keys, arbitrary signing, arbitrary decryption or
 | Error text | Cause | What to do |
 | --- | --- | --- |
 | `channels are not enabled` | The operator turned channels off | Explain that the node has private messages disabled |
-| `channels: this xite has no channel permission` | No `CHANNELS` or `Channels:<app>` grant | Request the grant from a user action |
-| `channels: this xite is scoped to app <app>` | A scoped client asked for another app | Use your own app name everywhere |
-| `channels: this xite cannot act as identity <name>` | A scoped client named an identity other than its xite's own | Leave out `auth_address` and `xid` |
+| `channels: this xite has no channel permission` | No active pool or grant | Check the signed root and request `PRIVATE_CHANNELS` after user action |
+| `channels: only the selected identity is available` | The page named another identity | Omit `auth_address` and `xid`. Let the visitor switch with `certXid`. |
 | `Channels are unavailable on public gateways` | The page is served by a gateway | Ask the user to open the xite on their own node |
 | `xID required: select or link an identity for this xite` | No identity is selected | Send the user to pick or link an xID |
 | `<name> has not published channel keys` | The recipient has no usable bundle on this node yet | Check with `channelKeyLookup` before sending |

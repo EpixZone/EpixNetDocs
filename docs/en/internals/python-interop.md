@@ -12,9 +12,9 @@ The archived implementation is at [EpixZone/ArchivedEpixNet](https://github.com/
 
 | Area | Status |
 | --- | --- |
-| Addresses, private keys, signatures | Compatible. The Rust cryptography reproduces the Python implementation bit for bit. |
-| `content.json` signing and verification | Compatible. A manifest signed by either implementation verifies in the other. |
-| File transfer between peers | **Not compatible.** The Rust node speaks only EDX. Python nodes and Rust nodes cannot exchange files. |
+| Addresses, private keys, signatures | Existing classical keys and 43-character addresses carry over. The archived node predates native 63-character Xite addresses and ML-DSA-65 signatures. |
+| `content.json` signing and verification | The Rust node can verify legacy manifests. Hybrid publishing and directory grants require a current node. |
+| File transfer between peers | Current peers require EDX2. Python msgpack and EDX1 peers cannot exchange files with them. |
 | Peer discovery | The tracker hash and packed address formats are unchanged, but Epix trackers are reached over EDX. A peer of the other implementation that turns up through a shared public tracker still cannot be connected to. |
 | The data folder | Compatible layout. The Rust node reads a Python installation's identity and xite list. |
 | Settings (`epixnet.conf`) | A few keys are imported once. The rest are ignored. |
@@ -26,7 +26,7 @@ The archived implementation is at [EpixZone/ArchivedEpixNet](https://github.com/
 
 ## What changed on the wire
 
-The Python node used a msgpack request and response protocol with commands such as `getFile`, `streamFile`, `pex`, `update` and `listModified`, and verified files by SHA-512 hashes. The Rust node replaced all of it with EDX: a different framing and encoding, mandatory encryption on clearnet links, an authenticated handshake, and content-addressed objects verified with BLAKE3 while they stream. The change was a deliberate clean break and not a negotiated upgrade.
+The Python node used a msgpack protocol with commands such as `getFile`, `streamFile`, `pex`, `update` and `listModified`. It verified files by SHA-512 hashes. Current peers start with the magic `EDX2` and use hybrid Noise and a signed handshake on every transport, including overlays. They verify content-addressed objects with BLAKE3 as the bytes arrive.
 
 [Peer protocol](protocol.md#legacy-protocol) has a table that maps each legacy command to its closest EDX mechanism.
 
@@ -43,7 +43,7 @@ The wire-level parts of that document no longer describe the current node. The `
 
 ### Keys, addresses and signatures
 
-`epix-crypt` was written to match the Python `CryptEpix` module exactly:
+For legacy addresses, `epix-crypt` preserves the following formats from Python's `CryptEpix` module.
 
 | Item | Format |
 | --- | --- |
@@ -51,15 +51,17 @@ The wire-level parts of that document no longer describe the current node. The `
 | Private key | WIF: base58check of `0x80` followed by the 32-byte key, with no compression flag |
 | Signature | Recoverable ECDSA over secp256k1, serialized as one recovery byte followed by `r` and `s`, in base64 |
 | Per-xite key | The same derivation from the master seed as the Python node |
-| Message encryption | The same ECIES scheme, used today only to read legacy mail |
+| Message encryption | The legacy ECIES scheme is still available through `eciesEncrypt` and `eciesDecrypt`. [Private channels](channels-crypto.md) use a separate protocol. |
 
-A private key or master seed from a Python installation therefore produces the same addresses and valid signatures in the Rust node.
+Restoring an old profile preserves its classical addresses. New Xites and clones receive a 63-character `epix1…` Bech32m address that commits to both secp256k1 and ML-DSA-65 public keys. A wallet account or xID signing address keeps the 43-character format.
+
+An owner can enroll an existing 43-character Xite in [hybrid publishing](../build/publishing.md) while keeping its address. Current nodes pin the key from the accepted root and require both owner signatures on updates. Keep the original publishing profile seed and the saved owner key. The archived node cannot supply these proofs.
 
 ### Signed manifests
 
-`epix-content` serializes the signed part of a `content.json` exactly as the Python node did (keys sorted, the `sign` and `signs` fields removed) and applies the same verification rules: delegated signers, user-content certificates, path and size checks, and include rules.
+`epix-content` understands the legacy canonical payload with keys sorted and `sign` and `signs` removed. Current verification also enforces the applicable publisher policy, signer delegation, user certificates, path and size limits and include rules.
 
-What is new is the set of EDX fields that current nodes add when signing (`edx`, `b3`, `bundle`, `bundles`, `files_merkle_root`). They are ordinary fields inside the signed payload. A verifier that does not know them still verifies the signature, because unknown fields were always part of the signed data. The legacy `sha512` field is still written during the migration window.
+The EDX fields that current nodes add when signing (`edx`, `b3`, `bundle`, `bundles`, `files_merkle_root`) are ordinary fields inside the signed payload. A legacy verifier can handle unfamiliar fields in a classically signed manifest. The legacy `sha512` field is still written during the migration window.
 
 !!! warning "Old manifests verify but their files cannot be fetched"
     A manifest that was signed before EDX lists its files with `sha512` only. A current node accepts the signature and serves the files locally if they are on disk, but peers have no object to request, so the files cannot be downloaded from the network. The fix is to sign again with a current node:

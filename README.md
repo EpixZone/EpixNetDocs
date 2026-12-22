@@ -32,7 +32,9 @@ Open <http://127.0.0.1:8000/>. Run `mkdocs build --strict` before you open a pul
 scripts/build-xite.sh "<data folder>/data/epix1readmehqfdxy4pzx7u72wwaerc4psx0gt6fety"
 ```
 
-Then open the xite in your node, review it, and choose **Sign & Publish** in the sidebar. Only a holder of the xite's owner key can publish. The script never touches `content.json`.
+The script requires `rsync`. It mirrors the build, removing old files while preserving the root `content.json`, `.sign-cache.json` and `.git`. Check the destination before running it. If you use Git inside the xite, [exclude its metadata from signing](docs/en/build/publishing.md#keep-the-xite-folder-in-git). Use `scripts/test-build-xite.sh` to exercise the workflow in a temporary xite.
+
+Review the local result before following the [publishing policy](docs/en/build/publishing.md). The build script never signs or publishes.
 
 ## Contributing
 
@@ -44,4 +46,4 @@ Read [Improve these docs](docs/en/contributing/docs.md) for the writing rules. T
 
 ## License
 
-[MIT](LICENSE)
+[GNU General Public License, version 2](LICENSE)

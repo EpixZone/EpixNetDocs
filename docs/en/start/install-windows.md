@@ -1,10 +1,10 @@
 ---
-description: Install EpixNet on Windows with the installer, or build the standalone node and the full desktop app from source.
+description: Install EpixNet on Windows with the installer or portable ZIP, or build the standalone node and the full desktop app from source.
 ---
 
 # Install EpixNet on Windows
 
-This guide covers two ways to get EpixNet on a Windows PC: the installer, which needs no build tools, and a source build, which gives you the standalone `epix-server` node. It is written for a fresh Windows machine with nothing installed. Most people only need the first section.
+Use the installer for Start menu integration and `epix://` links. Use [EpixNet Portable](#portable) to keep your profile with the app. Build from source for the standalone `epix-server.exe` and command line tools.
 
 ## Install with the installer { #installer }
 
@@ -40,6 +40,16 @@ Remove **EpixNet** from the installed apps list in Windows Settings. The uninsta
 ### What the installer does not include
 
 The installer does not ship the standalone `epix-server.exe`. If you want a headless node, the system browser mode, or the [command line actions](running.md#command-line-actions), build from source as described below.
+
+## EpixNet Portable { #portable }
+
+1. Download `EpixNet-Portable-<version>-x64.zip` from [EpixNet releases](https://github.com/EpixZone/EpixNet/releases) and extract the whole folder onto an **NTFS** drive. Portable mode requires NTFS file permissions to protect your keys.
+2. Quit any running EpixNet from the tray. Only one installed or portable instance can run at a time.
+3. Open `EpixNet Portable` and run `epix-browser.exe`. Leave `epixnet-portable.txt` beside it. The adjacent `Data` folder holds your keys, Xites, settings, browser profile and certificate. An explicit `--data-dir` overrides this location.
+
+To upgrade, quit the app, back up `Data`, extract the new ZIP and transfer `Data` to the new folder. Confirm the restored profile opens before removing the old copy. Upgrade the entire package to update Firefox.
+
+External `epix://` links do not launch the portable copy. Firefox downloads still default to your Windows Downloads folder. Windows and Firefox may also keep registry entries and local files. See the [portable package notes](https://github.com/EpixZone/EpixNet/blob/main/packaging/windows/README.md#portable-zip).
 
 ## Build from source { #build-from-source }
 
@@ -110,7 +120,7 @@ cd EpixNet
 ### 6. Build it { #step-6 }
 
 ```powershell
-cargo build --release -p epix-server
+cargo build --release --locked -p epix-server -p evx-worker
 ```
 
 The first build downloads a lot and can take several minutes. That is normal. It is finished when you see `Finished`.
@@ -129,13 +139,11 @@ To open a specific xite, add its name:
 .\target\release\epix-server.exe --browser system talk.epix
 ```
 
-!!! note "Releases v0.6.4 and earlier"
-
-    For v0.6.4 and earlier, omit `--browser system`. Those releases already use the system browser and do not support this flag.
+Keep `evx-worker.exe` beside `epix-server.exe` for [EVX programs](../build/evx.md). Windows runs the worker in an AppContainer with Job Objects.
 
 The default choice is EpixNet Browser, launched through `epix-browser.exe` beside `epix-server.exe`. The standalone build above does not include it. Use the desktop setup below or explicitly select the system browser.
 
-Save your choice under **Browser for standalone node startup** on the Config page. `--browser epix|system` overrides `$env:EPIX_BROWSER`, then the saved choice. Turning off browser opening on startup or setting `$env:EPIX_HEADLESS` to `"1"` disables automatic browser opening. This does not change Windows's default browser.
+Save your choice under **General → Browser on startup** on the Config page. `--browser epix|system` overrides `$env:EPIX_BROWSER`, then the saved choice. Choosing **No browser** or setting `$env:EPIX_HEADLESS` to `"1"` disables automatic browser opening. This does not change Windows's default browser.
 
 EpixNet Browser requires a loopback UI address. For a LAN-facing bind such as `$env:EPIX_UI_ADDR = "0.0.0.0:42222"`, use `--browser system` or set `$env:EPIX_HEADLESS` to `"1"`.
 

@@ -27,7 +27,7 @@ An agent's instincts come from the ordinary web. On EpixNet several of them are 
 - There is no server, so "add an API endpoint" has no meaning.
 - The page runs in a sandboxed iframe, where browser storage and `fetch` of local files may be unavailable for some visitors.
 - The database is a read-only projection of signed JSON files. You cannot insert into it.
-- Publishing means signing, and signing must stay with the owner.
+- The human publisher reviews and signs under the xite’s root or directory policy.
 
 Each of these takes a paragraph to explain and costs an afternoon when the agent guesses. The context file explains them once. The reasoning behind each rule is in [Build xites with AI coding agents](index.md).
 
@@ -63,16 +63,17 @@ Fill these in once. Agents: if a value is still a placeholder, ask the human.
 ## How a xite works
 
 - This folder is the xite. It lives at `<data folder>/data/<address>/` and the local EpixNet node serves it exactly as it is on disk. Edit a file, reload the preview URL, and the change is visible.
-- There is no server and no backend code. Everything dynamic runs in the visitor's browser and talks to the visitor's own node through the EpixFrame API.
+- Page JavaScript runs in the visitor's browser and talks to the local node through EpixFrame. EVX programs run WebAssembly on the node under a separate consent grant. Check `evxInspect` for host capabilities.
+- Keep the full xite address. New xites and clones use 63-character hybrid addresses. Earlier xites and account addresses use 43 characters. Never substitute a wallet address for a native xite address.
 - The page runs inside a sandboxed iframe. The node's own page around it, called the wrapper, owns the only connection to the node. The page reaches the node only by sending messages to the wrapper.
 - Other nodes accept only signed content. `content.json` is the signed manifest: metadata plus the size and hash of every published file. Signing rebuilds it. Publishing pushes it to peers.
-- Signing and publishing are done by the human owner, never by an agent.
+- Leave signing and publishing to the authorized human publishers.
 
 ## Golden rules
 
 1. Do not sign or publish. Never run `epix-server siteSign`, `epix-server sitePublish` or `epix-server siteCmd ... siteSign|sitePublish`. When work is ready, say so and list what changed.
 2. Do not touch secrets. Never read, print, copy or move anything under `<data folder>/private/` (it holds `users.json`, the master seed and owner keys), any private key, seed phrase or wallet file. Never ask the human to paste one.
-3. Do not hand-edit the generated parts of `content.json`: `address`, `address_index`, `inner_path`, `modified`, `files`, `files_optional`, `files_merged`, `files_shard`, `signs`, `signers_sign`, or any other field the signer wrote. Change the descriptive fields and patterns (`title`, `description`, `favicon`, `background-color`, `viewport`, `ignore`, `optional`, `includes`) only when the task asks for it, keep the file valid JSON, and show the exact change in your report.
+3. Do not hand-edit the generated parts of `content.json`: `address`, `address_index`, `inner_path`, `modified`, `files`, `files_optional`, `files_merged`, `files_shard`, `signs`, `signers`, `signers_sign`, `signs_required`, `epix_signer_policy`, `epix_publisher`, `epix_record_keys`, `hybrid_owner`, `ml_dsa_delegates`, or any other field the signer wrote. Change the descriptive fields and patterns (`title`, `description`, `favicon`, `background-color`, `viewport`, `ignore`, `optional`, `includes`) only when the task asks for it, keep the file valid JSON, and show the exact change in your report.
 4. Use relative URLs for the xite's own files: `js/app.js`, `img/logo.png`. Never start them with `/` and never hard-code a host, port or address.
 5. Ship every dependency inside the xite. No CDN scripts, remote fonts, analytics or trackers. Vendor libraries into `js/lib/`.
 6. Assume the strictest sandbox. `localStorage`, `sessionStorage`, cookies, IndexedDB and service workers may be unavailable. See "Sandbox rules".
@@ -212,7 +213,7 @@ async function addRecord(file, fields) {
     deleted: false,
     date_added: Math.floor(Date.now() / 1000)
   }, fields);
-  var signed = await Page.cmd("recordSign", [record]);
+  var signed = await Page.cmd("recordSign", [record, dir + "/" + file]);
   var container = { record_format: "epix-orset-1", post: [signed] };
   var body = btoa(unescape(encodeURIComponent(JSON.stringify(container))));
   await Page.cmd("fileWrite", [dir + "/" + file, body]);
@@ -322,7 +323,7 @@ The template describes the most common shape: a plain HTML, CSS and JavaScript x
 
 **A merger xite.** Add the merged type, the hub addresses, and the `merged-<type>/<address>/` path form the page uses for reads and writes. Change the `dbschema.json` rule: a merger xite uses `version` `3`. See [Merger xites and hubs](../build/merger-hubs.md).
 
-**A xite that uses channels or local profiles.** Add the permission the xite requests (`Channels:<app>` or `LOCAL_PROFILE`) and the rule that it is requested only after a user action. See [Channels and local profiles](../build/messaging.md).
+**A xite that uses channels or local profiles.** Add the permission the xite requests (`PRIVATE_CHANNELS` or `LOCAL_PROFILE`) and the rule that it is requested only after a user action. See [Channels and local profiles](../build/messaging.md).
 
 **Your own conventions.** Add the things a new contributor would get wrong: naming, the CSS approach, which files are generated bundles, and how you want commits written.
 

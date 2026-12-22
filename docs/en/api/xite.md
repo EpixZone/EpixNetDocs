@@ -174,7 +174,7 @@ Identity fields:
 | `auth_address` | string or `null` | The address of the identity the visitor uses on this xite. `null` when they browse anonymously. |
 | `cert_user_id` | string or `null` | The identity in the form `<name>@xid.epix`. `null` when anonymous. The field name is kept from the era of provider certificates. |
 | `xid_directory` | string or `null` | The identity's xID name, for example `alice.epix`. It is also the name of the visitor's directory under `data/users/`. |
-| `identities` | array | The xID identity in effect for this xite (empty when browsing anonymously), with `xid`, `name`, `tld`, `auth_address`, `directory`, `cert_user_id`, `selected` and `linked_at`. Xites granted `ADMIN` or `CHANNELS`, Epix Mail and the xID manager get every linked identity, each also with `default`. See [`identityList`](identity.md#identitylist). |
+| `identities` | array | The xID identity in effect for this xite (empty when browsing anonymously), with `xid`, `name`, `tld`, `auth_address`, `directory`, `cert_user_id`, `selected` and `linked_at`. Xites granted `ADMIN`, Epix Mail and the xID manager get every linked identity, each also with `default`. See [`identityList`](identity.md#identitylist). |
 | `identity_scope` | string | `"inherit"` when the xite uses the node's default identity, `"xite"` when the visitor chose one for this xite, `"none"` when they chose to be anonymous here. |
 
 Xite fields:
@@ -188,7 +188,7 @@ Xite fields:
 | `canonical_domain` | string or `null` | The `.epix` name the node has verified for this address, if any. |
 | `content` | object | The root `content.json`, with `files`, `files_optional` and `includes` replaced by their counts and the signature fields removed. An empty object until the xite's `content.json` has been downloaded and verified. If the xite ships a favicon file but declares none, `favicon` is filled in. |
 | `settings` | object | The node's local settings for the xite. See the next table. |
-| `privatekey` | boolean | Whether the node has the xite's private key saved. Never the key itself. |
+| `privatekey` | boolean | Whether the secp256k1 owner key is saved. This flag alone cannot establish hybrid signing ability or a quorum. |
 | `feed_follow_num` | number or `null` | The number of newsfeed queries the visitor follows on this xite, or `null` if they never followed it. See [Feeds, notifications and search](../build/feeds-search.md). |
 
 Download and update state:
@@ -364,6 +364,28 @@ Notes:
 - Joining is additive and lasts for the life of the connection. After a reconnect the joins are gone; join again from your `openWebsocket` handler.
 - Events are delivered for the bound xite. A merger xite also receives the events of the xites merged into it. A xite that holds `ADMIN` receives the events of every xite on the node, which is how the Dashboard keeps its list current. The explicit all-xite subscription is `channelJoinAllsite`, in [Admin commands](admin.md#channeljoinallsite).
 
+## Mobile background notifications
+
+These preferences apply to this xite on this device. Both commands require the local wrapper bound to the xite. They reject public gateways and `as` delegation. The phone’s notification permission and background scheduling still apply.
+
+### mobileNotificationStatus
+
+Read the current consent without prompting. Pass an empty array. Desktop nodes return `supported: false`. The reply also contains the per-xite `enabled` flag and the configured background sync interval in `interval_minutes`. A zero interval disables [periodic sync](../start/dashboard.md#background-sync-on-phones).
+
+```js
+const alerts = await epixFrame.cmd("mobileNotificationStatus", []);
+if (alerts?.supported) showAlertSettings(alerts.enabled, alerts.interval_minutes);
+```
+
+### mobileNotificationSet
+
+Pass an object with only `enabled`, a required boolean. Enabling prompts on mobile when the xite lacks consent. The response has the same fields as [mobileNotificationStatus](#mobilenotificationstatus). Read the returned `enabled` flag even if the call succeeds. The user may have declined.
+
+```js
+const updated = await epixFrame.cmd("mobileNotificationSet", { enabled: true });
+if (updated?.supported) showAlertSettings(updated.enabled, updated.interval_minutes);
+```
+
 ## Updating and cloning
 
 ### siteUpdate
@@ -418,12 +440,12 @@ Creates a new xite owned by this node from the files of a xite the node already 
 
 What happens for a new xite:
 
-1. The node derives a new address and private key from the visitor's seed and saves the key.
+1. The node derives new owner keys and creates a 63-character hybrid address, even when cloning a 43-character source. Source directory grants do not carry over.
 2. It copies the source files. Paths that contain `-default` are the template's clean starting state: they are copied with that suffix removed, and the source's live counterparts are not copied. A clone of a blog with `data-default/` next to `data/` therefore starts empty instead of with the author's posts. Files whose names end in `-old` or `-new` are skipped.
-3. It writes a new `content.json` based on the source's (`content.json-default` in the chosen root if present, otherwise the root `content.json`). The title becomes `My <source title>`, or `My New Epix Xite` when the root directory name starts with `template-`. The source address is recorded as `cloned_from` and the root as `clone_root`. Fields tied to the source, such as `domain`, are removed. When the root is a `template-` directory without its own `content.json-default`, the root `content.json` it borrows is reset: `description`, `favicon`, the background colors, `viewport`, `ignore`, `optional` and `shard` start empty, and `order_policy`, `distribution` and `postmessage_nonce_security` are dropped. Structural fields such as `includes`, `user_contents` and `merged_type` are kept. (EpixNet v0.6.8 keeps the source's values, so a xite created from the Dashboard inherits the Dashboard's.)
+3. It writes a new `content.json` based on the source's (`content.json-default` in the chosen root if present, otherwise the root `content.json`). The title becomes `My <source title>`, or `My New Epix Xite` when the root directory name starts with `template-`. The source address is recorded as `cloned_from` and the root as `clone_root`. Fields tied to the source, such as `domain`, are removed. When the root is a `template-` directory without its own `content.json-default`, the root `content.json` it borrows is reset: `description`, `favicon`, the background colors, `viewport`, `ignore`, `optional` and `shard` start empty, and `order_policy`, `distribution` and `postmessage_nonce_security` are dropped. Structural fields such as `includes`, `user_contents` and `merged_type` are kept.
 4. It signs the new xite, starts serving it, and tells the wrapper to navigate to `/<new address>/`.
 
-With `target_address`, the node keeps the target's `content.json` and the data the target already has in place of the template's defaults, copies the source's other files over it, signs, and shows a "Xite source code upgraded!" notification instead of navigating. The node must have the target's private key saved.
+With `target_address`, the node keeps the target's `content.json` and the data the target already has in place of the template's defaults, copies the source's other files over it, signs, and shows a "Xite source code upgraded!" notification instead of navigating. The node must be able to sign the target under its existing policy. Upgrading in place keeps the address.
 
 ```js
 // Create a new, empty xite from a template directory (as the Dashboard does):
@@ -457,8 +479,11 @@ Which key signs depends on which `content.json` governs the path:
 
 | Governing file | Signed with |
 | --- | --- |
-| The root `content.json` | The xite's private key: the one passed in `privatekey`, or the key the node has saved for the xite. |
-| Any other `content.json` (a visitor's `data/users/<name>/content.json`, for example) | The visitor's selected xID identity, unless a key is passed. |
+| Root `content.json` | The saved or supplied secp256k1 key. For native and enrolled roots the node also derives the owner's ML-DSA-65 key from the original profile. |
+| Direct include | The parent’s rules determine the allowed signers. Use `"stored"` to request the owner. Use the [directory panel](../build/signing-access.md#delegate-a-directory) for ML-DSA grants. |
+| Visitor's `data/users/<name>/content.json` | The selected identity and the signed user rules, unless another permitted key is supplied. |
+
+The ordinary page commands cannot enable hybrid publishing, add co-signers or skip a root threshold. Use [Manage](../build/publishing.md#enroll-an-existing-xite) for enrollment and the [approval workflow](../build/signing-access.md#approve-a-root-update) for multiple signers.
 
 On a public gateway both commands are refused with `This node is a read-only gateway; changes are disabled here` unless the gateway itself owns the xite.
 
@@ -466,7 +491,7 @@ On a public gateway both commands are refused with `This node is a read-only gat
 
 Rebuilds and signs the `content.json` that governs a path: the node refreshes the list of files that `content.json` covers, with their sizes and hashes, and signs the result. Nothing is sent to peers.
 
-**Permission:** none. Signing needs a key: the xite's private key for the root `content.json`, or a selected xID identity for user content.
+**Permission:** none. The node must satisfy the applicable rules above.
 
 | Parameter | Type | Required | Description |
 | --- | --- | --- | --- |
@@ -536,7 +561,7 @@ Notes:
 
 ## EVX status
 
-EVX runs sandboxed WebAssembly programs that a xite declares in its `content.json`; see [EVX programs](../build/evx.md). These two commands only read state. Asking the visitor for consent is done with [`evxRequest`](wrapper.md#evxrequest), and everything that grants or runs is reserved for the wrapper ([Admin commands](admin.md)).
+EVX runs sandboxed WebAssembly programs that a xite declares in its `content.json`; see [EVX programs](../build/evx.md). These two commands only read state. Asking the visitor for consent is done with [`evxRequest`](wrapper.md#evxrequest), and the wrapper handles the grant. A page can [exchange data with an approved session](evx.md#evxterminal).
 
 Both commands take their parameters as an object or not at all. An array or a bare string is refused with `params must be a JSON object`, and an unknown key is refused as well. When the node's `Evx` plugin is disabled, both answer `null`.
 
@@ -562,7 +587,7 @@ Returns what the xite's EVX declaration asks for and what the node would allow, 
 | `effective` | What this node would allow: `capabilities`, `limits` after the node's own ceiling, `runtime_profiles`, `allow_run_once` and `allow_background`. |
 | `unsupported` | Entries of the declaration this node cannot honor, each with `path` and `reason`. |
 | `grant` | The current grant (see `evxStatus`), or `null` when there is none. |
-| `host` | Whether this node can execute at all: `execution`, a `reason` when it cannot, the limit `ceiling` and the `background` budget. |
+| `host` | Whether this node can execute at all: `execution`, a `reason` when it cannot, the limit `ceiling` and the `background` budget. Check `mobile_interpreter`, `mobile_interactive`, `terminal_options` and `terminal_resources` before exposing corresponding controls. |
 
 ```js
 epixFrame.cmd("evxInspect", {}, function (evx) {

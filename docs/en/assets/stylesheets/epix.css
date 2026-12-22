@@ -505,6 +505,12 @@
   padding: 0 1em 0.4em;
 }
 
+/* Material gives mobile tabs the viewport width. Keep their scroll area
+   inside our padded card, allowing for the theme's two 0.8rem gutters. */
+.md-content__inner > .tabbed-set .tabbed-labels {
+  max-width: calc(100% + 1.6rem);
+}
+
 /* ---------- Keyboard keys ---------- */
 .md-typeset kbd {
   border-radius: 5px;

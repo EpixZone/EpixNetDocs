@@ -78,7 +78,7 @@ Three facts about signing explain this pattern:
 
 - **Everything in the folder is published unless `ignore` excludes it.** That includes `AGENTS.md`, tests, notes and anything else an agent creates.
 - **Only files whose own name starts with a dot are skipped automatically.** A file inside a dot directory, such as `.git/config` or `.claude/settings.json`, is signed unless the directory is excluded. `\\.git` also covers `.github/`. See [What signing always skips](../build/content-json.md#what-signing-always-skips).
-- **A new xite starts with an empty `ignore`.** That holds whether you create it from the Dashboard or with `epix-server siteCreate`, so set `ignore` yourself before your first signature. (On EpixNet v0.6.8 a xite created from the Dashboard inherits the Dashboard's own pattern instead. Replace it with yours.)
+- **A new xite starts with an empty `ignore`.** That holds whether you create it from the Dashboard or with `epix-server siteCreate`, so set `ignore` yourself before your first signature.
 
 Publishing your tests and context file is a legitimate choice (the official xites publish their `README.md` and tests). Decide deliberately.
 
@@ -295,7 +295,7 @@ The two `db rebuild` messages are logged at the debug level (the `Database build
 
 A browser check catches what tests cannot: a missing file, a script that throws on load, a layout that collapses. Two things are specific to EpixNet.
 
-**The xite runs inside the wrapper's iframe.** The page at `http://127.0.0.1:42222/<address>/` is the wrapper, a page the node serves. Your `index.html` is loaded in the iframe with the id `inner-iframe`. On a local node that iframe has its own origin (`http://epix-<address>.localhost:<port>/`), so a script evaluated in the top page cannot reach into it. Use the frame support of your automation tool. The node's own browser tests use Playwright's `frameLocator("#inner-iframe")`.
+**The xite runs inside the wrapper's iframe.** The page at `http://127.0.0.1:42222/<address>/` is the wrapper, a page the node serves. Your `index.html` is loaded in the iframe with the id `inner-iframe`. On a local node that iframe has its own origin (`http://epix-<address>.localhost:<port>/` for legacy addresses or `http://<address>.localhost:<port>/` for native addresses), so a script evaluated in the top page cannot reach into it. Use the frame support of your automation tool. The node's own browser tests use Playwright's `frameLocator("#inner-iframe")`.
 
 **The page is ready after its first commands answer, not at the load event.** Wait for something your page renders once it has data.
 
@@ -350,7 +350,7 @@ No agent can do these, by design:
 | Never give an agent | Why |
 | --- | --- |
 | Your master seed or `private/users.json` | The seed derives your identities and owner keys. Whoever has it controls all of them. |
-| A xite's owner private key | Whoever holds it can publish new versions of the xite. |
+| A xite's owner private key | This is a publishing credential. Hybrid roots also require the original profile’s ML-DSA-65 key. |
 | A wallet seed phrase, private key or unlocked wallet | Transactions cannot be undone. |
 | A browser profile with the Epix Wallet | Same reason. |
 

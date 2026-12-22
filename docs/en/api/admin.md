@@ -389,7 +389,7 @@ The node accepts only a plain number of gigabytes (`"5"`, `"0.5"`) or a percenta
 
 ## Ownership and keys
 
-A node that owns a xite shows the owner controls in the sidebar and can sign the xite. Signing needs the xite's private key. See [Owner keys](../build/publishing.md#owner-keys).
+Ownership is a local setting. A hybrid root needs the secp256k1 owner key, the original publishing profile and any required co-signatures. See [Owner keys](../build/publishing.md#owner-keys).
 
 ### siteSetOwned
 
@@ -440,11 +440,11 @@ await epixFrame.cmd("as", ["<address>", "userSetSitePrivatekey", [key]]);
 Notes:
 
 - The key is checked before it is saved. Errors: `That is not a valid private key`, and `That private key belongs to <signer>, not to this xite (<address>)`.
-- The key is stored in the node's private user data. Whoever can read it controls the xite.
+- The saved key is the secp256k1 key. The node derives the ML-DSA-65 key from the publishing profile. Forgetting a saved key preserves the master seed.
 
 ### siteSignMessage
 
-Signs an arbitrary message with the bound xite's own stored private key and returns only the signature. A xite owner uses it to answer an ownership challenge, such as a directory listing claim, without the key leaving the node.
+Signs a classical message for a **43-character legacy address**. For a native address, use [siteSignHybridMessage](#sitesignhybridmessage). A classical message alone cannot prove control of both keys on an enrolled legacy xite.
 
 **Permission:** `ADMIN`
 
@@ -459,6 +459,26 @@ epix-server siteSignMessage <address> "I control this xite"
 ```
 
 Errors: `siteSignMessage: message required`, and `No stored private key for this xite on this node`. With the node stopped, the command line action signs with the key stored in the data folder. When no key is available it asks for one on standard input, never as an argument.
+
+### siteSignHybridMessage
+
+Proves control of the two publisher keys for the bound xite. This signs a challenge without changing `content.json` or approving a release.
+
+**Permission** — `ADMIN` on the bound local wrapper or a trusted operator. The node rejects `as` delegation. Both publisher keys must match the current native or enrolled root.
+
+| Parameter | Type | Required | Description |
+| --- | --- | --- | --- |
+| `purpose` | string | yes | 1–64 ASCII letters, digits or `_.-/`, such as `listing`. |
+| `message` | string | yes | The verifier's fresh challenge, 1–4,096 UTF-8 bytes. |
+
+The result contains a `proof` and the lowercase SHA-256 `fingerprint` of the decoded ML-DSA-65 public key. Use [hybridVerify](identity.md#hybridverify) with role `publisher` and the canonical xite address as `signer`.
+
+```sh
+epix-server siteSignHybridMessage "$XITE" listing "$CHALLENGE" > owner.json
+epix-server cryptHybridVerify "$XITE" "$XITE" publisher listing "$CHALLENGE" "$OWNER_PIN" owner.json
+```
+
+The verifier supplies `OWNER_PIN` independently. For a native xite, compute it from the Base64-decoded `epix_publisher.ml_dsa_65` in a root verified against the expected address. Never trust a pin supplied by the proof being checked. Check the purpose, expiry and origin, then consume the challenge once.
 
 ## Databases
 
@@ -514,7 +534,7 @@ Grants a permission to the bound xite. The wrapper sends it after the visitor cl
 
 | Parameter | Type | Required | Description |
 | --- | --- | --- | --- |
-| `permission` | string | yes | One of `ADMIN`, `NOSANDBOX`, `CHANNELS`, `LOCAL_PROFILE`, `Merger:<type>` or `Channels:<app>`. Position 0, or the bare string. |
+| `permission` | string | yes | One of `ADMIN`, `NOSANDBOX`, `PRIVATE_CHANNELS`, `LOCAL_PROFILE` or `Merger:<type>`. Position 0, or the bare string. |
 
 **Returns:** `"ok"`. The node pushes an updated `setSiteInfo`.
 
@@ -525,7 +545,7 @@ epix-server siteCmd <address> permissionAdd '"LOCAL_PROFILE"'
 Notes:
 
 - A page that sends `permissionAdd` does not reach the node: the wrapper routes it to the same prompt as `wrapperPermissionAdd`. A forwarded page id is refused with `permissionAdd requires the wrapper's permission prompt`.
-- The suffix of `Merger:` must start with a letter or digit, be at most 128 characters, and use only letters, digits, `_`, `.` and `-`. The suffix of `Channels:` must be 1 to 32 characters of lowercase letters, digits, `_` and `-` (EpixNet v0.6.8 applies the `Merger:` rule to both). Anything else is refused with `Unknown or malformed permission: ...`.
+- The suffix of `Merger:` must start with a letter or digit, be at most 128 characters, and use only letters, digits, `_`, `.` and `-`. `PRIVATE_CHANNELS` covers the bound xite’s own pool. Anything else is refused with `Unknown or malformed permission: ...`.
 - A `Merger:` grant rebuilds the merger databases before the answer, so the page can query merged data right away.
 - `Cors:<address>` is not granted this way. It has its own command, [`corsPermission`](files.md#corspermission).
 
@@ -557,7 +577,7 @@ Returns the description of a permission that the wrapper shows in its grant prom
 | --- | --- | --- | --- |
 | `permission` | string | yes | The permission (position 0, or the bare string). |
 
-**Returns:** an HTML string. `ADMIN` and `NOSANDBOX` carry a red warning to trust the developer. A `Channels:<app>` description names the app, HTML escaped. An unknown permission returns `""`.
+**Returns:** an HTML string. `ADMIN` and `NOSANDBOX` carry a red warning to trust the developer. An unknown permission returns `""`.
 
 ```js
 var html = await epixFrame.cmd("permissionDetails", "Merger:EpixPost");
@@ -956,19 +976,9 @@ Locations come from a database bundled with the node and are computed locally. T
 
 ### sidebarGetHtmlTag
 
-Returns the rendered HTML of the sidebar panel for the bound xite: peers, transfer totals, files and sizes, storage limit, identity and the owner controls. The wrapper's sidebar inserts it. This command belongs to the Sidebar plugin.
+Returns the sidebar HTML for the bound xite with no parameters. This is an internal Sidebar plugin command. It returns `null` when the plugin is disabled. A page forwarded by the wrapper cannot call it, even with `ADMIN`. Use [siteInfo](xite.md#siteinfo) to build a page view.
 
-**Permission:** `ADMIN`. Answered on public gateways. Answers `null` while the Sidebar plugin is disabled.
-
-No parameters.
-
-**Returns:** an HTML string.
-
-```js
-var html = await epixFrame.cmd("sidebarGetHtmlTag", {});
-```
-
-The markup is internal to the sidebar and may change between releases. Build your own views on `siteInfo` and the other commands instead of parsing it.
+The local sidebar also manages the optional download queue, permanent hybrid enrollment, root signers and directory access. Follow the [publishing guide](../build/publishing.md) for those controls.
 
 ### sidebarGetPeers
 
@@ -1492,14 +1502,14 @@ Errors: `Missing avatar pixels`, `Invalid avatar pixel count`, `Invalid avatar p
 
 ## EVX management (wrapper only)
 
-EVX runs sandboxed WebAssembly programs that a xite declares; see [EVX programs](../build/evx.md). A page can ask for consent with [`evxRequest`](wrapper.md#evxrequest) and read state with [`evxInspect`](xite.md#evxinspect) and [`evxStatus`](xite.md#evxstatus). Everything that grants, narrows, ends or runs is reserved for the wrapper's consent dialog and the operator:
+EVX runs sandboxed WebAssembly programs that a xite declares; see [EVX programs](../build/evx.md). A page can ask for consent with [`evxRequest`](wrapper.md#evxrequest) and read state with [`evxInspect`](xite.md#evxinspect) and [`evxStatus`](xite.md#evxstatus). For live input, reattachment, source checks and usage, see [EVX commands](evx.md). Only the local wrapper and operator can change grants directly.
 
 - **Only wrapper authority or the admin socket.** Any other caller gets `<command> requires the wrapper's EVX consent prompt`. Holding `ADMIN` does not help, and `as` does not either.
 - **Never on a public gateway**, except from the admin socket: `<command> is disabled on this gateway`.
 - **What the wrapper does with a page's attempt.** A page's `evxGrant` or `evxRunOnce` opens the same consent dialog as `evxRequest`. A page's `evxRecoverWorkspace` opens a fixed **Recover workspace** confirmation for its own xite. A page's `evxRevoke` or `evxSetLimits` is dropped with `{"error": "<command> is not available to a page"}`. The job commands (`evxJobPause`, `evxJobResume`, `evxRunJob`) are never sent by the wrapper, so in practice they are operator commands.
 - **Parameters are a JSON object**, decoded strictly. `null` counts as `{}`. An array, a bare string or an unknown key is refused (`params must be a JSON object`, `invalid params: ...`).
 - **Target xite.** `xite` defaults to the bound xite. A wrapper session may name only its bound xite (`this connection is bound to another xite`). The admin socket may name any xite and must name one when it is not bound.
-- **Plugin.** All of them belong to the `Evx` plugin and answer `null` while it is disabled. On a node built without EVX, such as the mobile builds, they are absent. Errors from the service start with `EVX state:`, and a node whose EVX state could not be opened answers `EVX service unavailable on this node`.
+- **Plugin.** Execution commands belong to the `Evx` plugin. When disabled they return `null`. Activity and workspace accounting remain available. Check [host capabilities](../build/evx.md#status-and-availability) for mobile support. Errors from the service start with `EVX state:`, and a node whose EVX state could not be opened answers `EVX service unavailable on this node`.
 
 From a server, run them through the admin socket:
 
@@ -1558,8 +1568,9 @@ Replaces the limits of a xite's existing grant, clamped to the node's ceiling. U
 | --- | --- | --- | --- |
 | `xite` | string | no | The xite. Defaults to the bound xite. |
 | `limits` | object | yes | Every field is required: `memory_bytes`, `fuel`, `host_calls`, `storage_bytes`, `wall_seconds`, `host_call_seconds`, `process_cpu_seconds`, `process_rss_bytes`. See [Limits](../build/evx.md#limits). |
+| `expected_generation`, `expected_limits_generation` | integers | no | Supply both together to reject a stale edit if the grant or its limits have changed. |
 
-**Returns:** `{"xite", "limits": {...}, "generations": {...}}`, with the limits as stored after clamping.
+Returns the `xite`, stored `limits` and `generations` after clamping.
 
 ```sh
 epix-server siteCmd <address> evxSetLimits '{"limits": {"memory_bytes": 1048576, "fuel": 100000, "host_calls": 16, "storage_bytes": 4096, "wall_seconds": 2.0, "host_call_seconds": 0.8, "process_cpu_seconds": 2.0, "process_rss_bytes": 134217728}}'
@@ -1578,8 +1589,11 @@ Runs one program of a xite now, under its enabled grant or by spending a one-tim
 | `xite` | string | no | The xite. Defaults to the bound xite. |
 | `program` | string | yes | The program id. |
 | `token` | string | no | A one-time token from `evxGrant` with `mode: "once"`. |
+| `source_digest` | string | no | Bind execution to the reviewed source. |
+| `terminal_digest` | string | for interactive sessions | The inspected declaration digest. |
+| `terminal_options` | object | no | Interactive settings covered by the approval. |
 
-**Returns:** the run result. Its `status` is one of `ok`, `error`, `denied`, `timeout`, `resource_limit`, `effect_unknown` or `quarantined`, with the `value` the program returned and usage figures. See [Read status](../build/evx.md#read-status).
+For an interactive run, use [the session API](evx.md) with the returned terminal ID. A regular run returns a result. Its `status` is one of `ok`, `error`, `denied`, `timeout`, `resource_limit`, `effect_unknown` or `quarantined`, with the `value` the program returned and usage figures. See [Read status](../build/evx.md#read-status).
 
 ```sh
 epix-server siteCmd <address> evxRunOnce '{"program": "tally"}'
@@ -1661,7 +1675,7 @@ epixFrame.cmd("evxRecoverWorkspace", {}, function (result) {
 });
 ```
 
-Errors: `EVX plugin is disabled`, `workspace recovery task failed: ...`. On a public gateway the wrapper answers `{"error": "Workspace recovery is unavailable on a public gateway"}`.
+Errors: `EVX plugin is disabled`, `workspace recovery task failed: ...`. On a public gateway the wrapper answers `{"error": "EVX management is unavailable on a public gateway"}`.
 
 ## Related
 

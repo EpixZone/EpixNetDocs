@@ -4,26 +4,22 @@ description: Reference for the EpixFrame messaging commands. Channel commands fo
 
 # Messaging commands
 
-Messaging commands let a xite (a site published on EpixNet) use the two private messaging systems the node runs on the page's behalf: **channels**, which carry sealed messages between xID identities over an anonymous, rate-limited record pool, and **local profiles**, which give a xite a per-xite signing identity for signed public rooms and small encrypted groups without an xID. This page documents every `channel*` and `localProfile*` command, their parameters, results, errors and the event the node pushes for incoming messages. It is written for xite developers. For how commands travel and how answers and errors are shaped, read the [API overview](index.md) first. For the concepts, the privacy properties and when to pick which system, read [Channels and local profiles](../build/messaging.md).
+Use **private channels** for an inbox tied to a linked xID on the current Xite. Use **local profiles** for signed public posts and encrypted groups that can work offline. See [Channels and local profiles](../build/messaging.md) for manifest setup and an end-to-end example.
 
 ## How these commands behave
 
 ### Channel commands
 
-- **A channel grant is required.** The calling xite must hold `CHANNELS` (the whole private inbox, every app) or `Channels:<app>` (only the conversations tagged with `<app>`). The Epix Mail xite passes without a grant and has full scope, and so does a xite that holds `ADMIN`. Without a grant every channel command fails with `channels: this xite has no channel permission`. The visitor grants the permission in the wrapper's prompt after the page calls [`wrapperPermissionAdd`](wrapper.md#wrapperpermissionadd). No permission can be granted on a public gateway.
-- **Not on gateways.** On a public gateway every channel command fails with `Channels are unavailable on public gateways`, whatever the page's grants, and the node pushes no `channelEvent` to pages. Only the operator socket can use channels there.
-- **App scope.** A `Channels:<app>` client reads, sends and changes only its own app's conversations. Passing a different `app` fails with `channels: this xite is scoped to app <app>`, and touching a conversation of another app fails with `channels: conversation belongs to app <app>`. A full grant reads every app unless it passes `app`, and sends as `mail` unless it passes `app`. An `app` value must be 1 to 32 characters from `a` to `z`, `0` to `9`, `_` and `-`; anything else fails with `channels: invalid app name "<app>"`. A `Channels:<app>` grant follows the same rule, so a grant always names an app the commands accept. (EpixNet v0.6.8 also grants longer names, with uppercase letters or dots, that no command accepts as `app`.)
-- **The acting identity.** Each linked xID identity the node holds has its own channel keys and its own inbox. A command acts as the identity the xite currently uses. When the first parameter is an object, it may name another identity the node holds with `auth_address` (the identity's `epix1` address) or `xid` (its name, with or without `.epix`); an identity the node does not hold fails with `unknown identity <value>`. Only a full grant (`CHANNELS`, Epix Mail, `ADMIN` or the operator socket) can switch identities this way. A `Channels:<app>` client acts only as the identity its own xite uses (its selection, else the node default), and naming another one fails with `channels: this xite cannot act as identity <value>`. The parameter tables mark it as **identity selector**.
-- **No identity selected.** When the xite is browsed without an identity, read commands answer with empty results, `channelSessionInfo` reports `identity: null`, `channelIdentityStatus` answers `null`, and commands that act as an identity fail with `xID required: select or link an identity for this xite`.
-- **Parameter form.** Most channel commands read a positional array, and several read their options only from an object inside that array, as in `[{ app: "talk" }]`. Each table says which form the command reads. With no parameters, EpixFrame sends an empty object, which every command that has only optional parameters accepts.
-- **When channels are off.** If the node operator turned channels off with the `channel_enabled` setting, every command fails with `channels are not enabled`. If the `Channel` plugin is disabled, the commands are not registered and answer `null`, like any unknown command.
-- **Read state is per node.** Read marks, stars, archives and local deletions change only this node's private index. They are not synchronized to the user's other devices.
+- **Access.** The signed root must declare a supported channel pool. Ask for `PRIVATE_CHANNELS` through [wrapperPermissionAdd](wrapper.md#wrapperpermissionadd). The old `CHANNELS` and `Channels:<app>` permissions no longer give access. Public gateway pages cannot use these commands or receive private events.
+- **Scope.** The node chooses the pool from the verified Xite address. An ordinary page can only read and send as the identity selected for this Xite. The legacy `app` field has no effect on routing or authorization. Anonymous reads return empty lists and sends require a [linked identity](identity.md#certxid).
+- **Privileged clients.** The canonical Epix Mail client can use its own channel without a prompt and switch accounts. It is optional. Mail, `ADMIN` and trusted operator sessions can select a held identity with `auth_address` or `xid` in the options object. Only `ADMIN` and operator sessions can select another authorized channel with `channel`. Their default channel is Mail.
+- **Parameters.** Pass an array to channel commands. Wrap options in an object inside the array. When the operator turns off private channels, ordinary calls fail with `channels are not enabled`.
 
 ### Local profile commands
 
-- **`LOCAL_PROFILE` is required.** Grant it the same way, with `wrapperPermissionAdd("LOCAL_PROFILE")`. Without it, [`localProfileInfo`](#localprofileinfo) answers with `granted: false` and every other command fails with `LOCAL_PROFILE permission required`.
+- **`LOCAL_PROFILE` is required.** Request it with `epixFrame.cmd("wrapperPermissionAdd", ["LOCAL_PROFILE"])`. Without it, [`localProfileInfo`](#localprofileinfo) answers with `granted: false` and every other command fails with `LOCAL_PROFILE permission required`.
 - **One profile per xite and user.** The keys are derived inside the node from the user's master seed and the xite address. A page never sees them. Changing the selected xID does not change the local profile.
-- **Parameters are an object.** Every `localProfile*` command takes an object, `{}` when there is nothing to pass. Any other form fails with `Local profile parameters must be an object`. A request larger than 192 KiB fails with `Local profile request exceeds limit`.
+- **Parameters are an object.** Every `localProfile*` command takes an object, `{}` when there is nothing to pass. Any other form fails with `Local profile parameters must be an object`. A request larger than 288 KiB fails with `Local profile request exceeds limit`.
 - **Not on gateways, not through `as`.** On a public gateway every command, including `localProfileInfo`, fails with `Local profiles are unavailable on public gateways`. The `as` command refuses them with `Local profiles cannot be accessed through as`.
 - **User switch.** If the node's user changes while the page is open, commands fail with `Local profile changed; reopen this xite`.
 - **Writes are signed user content.** A command that changes state writes the user's `data/users/<author>/data.json`, signs that directory's `content.json` with the local profile key and publishes it. The xite needs owner-signed user content rules that allow this; see [Prepare the xite](../build/messaging.md#prepare-the-xite). The node runs these commands one at a time.
@@ -34,283 +30,96 @@ The examples use `epixFrame`, the shared [EpixFrame](../libraries/epixframe.md) 
 
 ### channelSessionInfo
 
-Reports whether channels are ready on this node and which identity the page acts as, with its setup state, unread count and outbox state. Call it on page load to decide what to show.
+Call `await epixFrame.cmd("channelSessionInfo", [])` on load and after identity changes. The response describes the current channel.
 
-**Permission:** `CHANNELS` or `Channels:<app>`.
+| Field | Meaning |
+| --- | --- |
+| `channel` | Canonical address of the Xite that owns this pool. |
+| `channel_state`, `reason` | `ready`, `downloading`, `absent`, `below_floor` or `no_channel_declared`. Show the reason when the pool is unavailable. |
+| `directory_ready` | The xID directory and its user rules are available. Individual names may still need downloading. |
+| `retention` | This node's retention choice for the public pool. |
+| `identity` | Selected account, or `null` for anonymous browsing. |
+| `identities` | Only the selected account for ordinary pages. Privileged clients can enumerate held accounts. |
 
-Reads the array form `[{...}]` or a bare object.
+The `identity` object includes `auth`, `xid`, `enabled`, `setup`, `key_bundle_published` and `unread`. Publication means the device bundle is valid and covered by the signed directory manifest. Check `setup?.state` for `keys`, `pending`, `published`, `failed`, `off` or `hold`.
 
-| Parameter | Type | Required | Description |
-| --- | --- | --- | --- |
-| `app` | string | no | Count `unread` in this app only. A scoped client always counts its own app. |
-| `auth_address` or `xid` | string | no | Identity selector. |
-
-**Returns:** an object.
-
-| Field | Type | Meaning |
-| --- | --- | --- |
-| `enabled` | boolean | Always `true` when the command answers. |
-| `xite` | string | Address of the hub xite that holds the pool and the published key bundles. |
-| `hub_ready` | boolean | Whether the hub is present on this node with its pool descriptor. |
-| `client_xite` | string | Address of the Epix Mail xite. |
-| `identity` | object or null | `null` without an identity. Otherwise `auth`, `xid`, `enabled`, `setup` (the [setup object](#channelidentitysetup)), `key_bundle_published`, `unread`, `outbox_pending` and `outbox_error`. |
-| `identities` | array | Every identity the node holds, each `{auth, xid, enabled, state, unread}`, where `state` is the setup state and `unread` counts every app. Always empty for a `Channels:<app>` client. |
-| `key_bundle_published`, `unread`, `outbox_pending`, `outbox_error` | | Copies of the same fields of `identity`, kept for older clients. `false`, `0`, `0` and `null` without an identity. |
-
-In `identity`:
-
-- `key_bundle_published` is `true` only when this device's key bundle is in the hub, valid, and covered by the identity's signed `content.json`. Keys derived on the node or an unsigned draft do not count.
-- `unread` is the number of unread, unarchived conversations, within `app` when one applies.
-- `outbox_pending` is the number of sealed records still waiting in the node's outbox, and `outbox_error` the last error of the oldest one, or `null`.
-
-```js
-var session = await epixFrame.cmd("channelSessionInfo", [{ app: "talk" }]);
-if (!session.identity) {
-  showStatus("Select or link an xID to use private messages.");
-} else if (!session.identity.key_bundle_published) {
-  showStatus("Your message keys are still being published (" + session.identity.setup.state + ").");
-} else {
-  setUnreadBadge(session.identity.unread);
-}
-```
-
-### channelSubscribe
-
-Registers the calling xite to receive [`channelEvent`](#the-channelevent-event) messages for the identity it acts as, within its app scope.
-
-**Permission:** `CHANNELS` or `Channels:<app>`.
-
-Reads the array form `[{...}]` or a bare object.
-
-| Parameter | Type | Required | Description |
-| --- | --- | --- | --- |
-| `app` | string | no | Receive events of this app only. Default: every app for a full grant, the granted app for a scoped client. |
-
-**Returns:** `{"ok": true, "app": string or null}`, where `app` is the scope the registration uses (`null` means every app).
-
-```js
-await epixFrame.cmd("channelSubscribe", [{ app: "talk" }]);
-```
-
-Notes:
-
-- The registration is kept per xite in the node's memory. It survives page reloads and is lost when the node restarts, so call it on every page load. A second call from the same xite replaces the first, scope included.
-- The Epix Mail xite is registered for every app when the node starts.
-- Events reach every open page of the xite, because the wrapper joins the `siteChanged` event channel for you.
+Use `identity.outbox.pending_messages` for an Outbox badge. The count of sealed records (`outbox.queued` or `identity.outbox_pending`) can include device sync copies and ratchet updates. `outbox` also reports `device_sync`, `parked`, `failed`, `waiting_bundle`, `error` and `next_attempt_ms`.
 
 ### The channelEvent event
 
-The node pushes `channelEvent` to a subscribed xite when something happens in the inbox of the identity that xite acts as. It arrives through `epixFrame.on("request", ...)` with the event object in `message.params`.
-
-An event reaches a xite only when the identity it names is the one the xite currently uses, and, for an event with an `app`, when the xite's scope includes that app.
-
-| `type` | Sent when | Fields |
-| --- | --- | --- |
-| `new_message` | A message was decrypted and added to the private index. | `identity_id`, `xid`, `auth` (the identity it landed in), `app`, `conv_id`, `from_xid`, `subject`, `snippet`, `unread`, `pending` |
-| `setup` | The node published an identity's key bundle into the hub. | `identity_id`, `xid`, `auth`, `state` (`"published"`). No `app`: it concerns every app. |
-| `migrated` | Legacy Epix Mail messages were imported into the private index. | `imported`, `identity_id`, `xid`, `auth`, `app` (`"mail"`) |
-
-`pending` greater than zero means earlier messages of the conversation are still arriving out of order.
+The wrapper receives events automatically for authorized, active channels. Remove calls to the former `channelSubscribe` command. The event's `channel` names the owning Xite. The node filters events carrying an `auth` address by the page's selected identity.
 
 ```js
-epixFrame.on("request", function (cmd, message) {
+epixFrame.on("request", (cmd, message) => {
   if (cmd !== "channelEvent") return;
-  var event = message.params;
-  if (event.type === "new_message" && event.app === "talk") {
-    refreshThreads();
-  } else if (event.type === "setup") {
-    loadSession();
-  }
+  const event = message.params;
+  if (event.channel !== session.channel) return;
+  if (event.type === "setup") refreshSession();
+  if (event.type === "outbox") refreshOutbox();
+  if (["new_message", "sent_copy"].includes(event.type)) refreshThreads();
 });
 ```
 
-Treat `subject`, `snippet` and `from_xid` as untrusted text and insert them with `textContent`.
+A message event includes `conv_id`, `from_xid`, `subject`, `snippet`, `unread` and `pending`. A positive `pending` count indicates a gap in the conversation. Render sender-supplied values with `textContent`.
 
 ### channelRlnStatus
 
-Reports the admission rule of the hub's pool and, when the pool requires rate limit nullifiers (RLN), how much of today's sending allowance this node has spent. A page uses it to draw a usage bar and a reset countdown. See [Admission](../build/messaging.md#admission-proof-of-work-and-rate-limit-nullifiers) for the concepts.
-
-**Permission:** `CHANNELS` or `Channels:<app>`.
-
-Reads the array form `[{...}]` or a bare object.
-
-| Parameter | Type | Required | Description |
-| --- | --- | --- | --- |
-| `auth_address` or `xid` | string | no | Identity selector. Only `member` depends on it. |
-
-**Returns:** for a pool that only requires proof of work, `{"rln_required": false, "retention_weeks": number}`. `retention_weeks` is `0` while the hub's pool descriptor is not available yet. For a pool that requires RLN:
-
-| Field | Type | Meaning |
-| --- | --- | --- |
-| `rln_required` | boolean | `true`. |
-| `member` | boolean | Whether the acting identity is on the pool's roster. `false` without an identity. |
-| `unit_limit` | number | Units the node may spend in the current epoch. |
-| `units_used` | number | Units already spent. |
-| `units_remaining` | number | `unit_limit` minus `units_used`. |
-| `epoch` | number | The current epoch: the UTC day, counted in days since the Unix epoch. |
-| `resets_in_secs` | number | Seconds until the next epoch starts. |
-| `retention_weeks` | number | How many weeks the pool keeps records. |
-
-```js
-var status = await epixFrame.cmd("channelRlnStatus", []);
-if (status.rln_required) {
-  showAllowance(status.units_used, status.unit_limit, status.resets_in_secs);
-}
-```
-
-The allowance belongs to the node and is shared by every identity it holds. Membership is per identity.
+`channelRlnStatus` takes `[]` and returns `rln_required` and `retention_weeks`. A pool using rate limit nullifiers also reports `member`, `unit_limit`, `units_used`, `units_remaining`, `epoch` and `resets_in_secs`. Membership belongs to the identity. The node shares its daily allowance for the channel across identities.
 
 ## Keys and recipients
 
 ### channelKeyLookup
 
-Reports, for each xID, whether it can receive channel messages: whether it has a usable key bundle in the hub, whether the name is revoked, and how many devices it has. It reads data the node has already synced and sends nothing to the network.
-
-**Permission:** `CHANNELS` or `Channels:<app>`.
-
-| Parameter | Type | Required | Description |
-| --- | --- | --- | --- |
-| `xids` | array of strings | yes | The names to check (position 0). `alice` and `alice.epix` are the same name. Entries that are not strings are skipped. |
-
-**Returns:** an object keyed by the normalized name (`alice.epix`), each value `{"has_bundle": boolean, "revoked": boolean, "devices": number}`. `has_bundle` is `true` when the name is not revoked and at least one active device bundle verifies. `devices` counts those bundles.
+Look up up to 64 distinct xID names in the [xID directory](../start/xid.md#public-key-bundles). Each result covers every verified active device for the normalized name. A lookup can ask directory peers for public files, revealing the requested names to them. Use it after a deliberate recipient selection.
 
 ```js
-var lookup = await epixFrame.cmd("channelKeyLookup", [["alice", "bob.epix"]]);
-// { "alice.epix": { has_bundle: true, revoked: false, devices: 2 },
-//   "bob.epix":   { has_bundle: false, revoked: false, devices: 0 } }
+const lookup = await epixFrame.cmd("channelKeyLookup", [["alice", "bob.epix"]]);
+const { has_bundle, revoked, devices } = lookup["alice.epix"];
 ```
 
-A missing or malformed list fails with `channelKeyLookup: [xids] required`.
+`has_bundle` means at least one verified device is available for the name. A negative result can indicate missing files, expired keys or an unconfirmed binding. Check `revoked` separately. Trusted operator sessions also get `signing_fingerprints` keyed by device auth address and `unconfirmed_device`.
 
 ### channelContacts
 
-Lists the people the acting identity has conversations with.
+`channelContacts` takes `[]` and returns a sorted, deduplicated list of `{xid}` objects built from the 500 most recent unarchived threads in this channel.
 
-**Permission:** `CHANNELS` or `Channels:<app>`.
+### channelVerifySender
 
-Reads the array form `[{...}]` or a bare object.
-
-| Parameter | Type | Required | Description |
-| --- | --- | --- | --- |
-| `auth_address` or `xid` | string | no | Identity selector. |
-| `app` | string | no | One app only. A scoped client always sees its own app. |
-
-**Returns:** an array of `{"xid": string}`, sorted by name and without duplicates. Empty without an identity.
-
-```js
-var contacts = await epixFrame.cmd("channelContacts", []);
-var names = contacts.map(function (c) { return c.xid; });
-```
-
-The list is built from the peer of each of the 500 most recent unarchived conversations in the app scope: every app for a full grant unless it passes `app`, and only its own app for a scoped client.
-
-### channelKeyBundlePublish
-
-Builds the acting identity's channel key bundle and asks the node to publish it into the hub. The node already does this automatically for every linked identity, so new code should use [`channelIdentitySetup`](#channelidentitysetup) instead. This command is kept for older Epix Mail clients.
-
-**Permission:** `CHANNELS` or `Channels:<app>`.
-
-Reads the array form `[{...}]` or a bare object.
-
-| Parameter | Type | Required | Description |
-| --- | --- | --- | --- |
-| `auth_address` or `xid` | string | no | Identity selector. |
-
-**Returns:**
-
-| Field | Type | Meaning |
-| --- | --- | --- |
-| `ok` | boolean | `true`. |
-| `xid` | string | The identity's name. |
-| `auth` | string | The identity's `epix1` address. |
-| `primary_path` | string | `data/users/<name>/data.json`, the primary bundle slot in the hub. |
-| `device_path` | string | `data/users/<name>/data-<auth>.json`, this device's own slot. |
-| `bundle` | object | The public key bundle. Treat it as opaque. |
-
-```js
-var result = await epixFrame.cmd("channelKeyBundlePublish", []);
-```
-
-The command does not write the bundle itself. It queues the node's setup job, which picks the slot and publishes. It fails with `xID required: select or link an identity for this xite` without an identity.
+Only the trusted operator session can approve a pending sender lookup with `[{sender: "alice.epix", channel, auth_address}]`. The node retries verification for that identity and channel. Success returns `{ok: true}`. A failed check leaves the message pending. Users can do this in [Config](../start/xid.md#public-key-bundles).
 
 ## Sending
 
 ### channelSend
 
-Seals a private message for every device of every recipient, solves the pool's admission requirement, stores the records in the node's durable outbox and tries to append them to the pool right away.
-
-**Permission:** `CHANNELS` or `Channels:<app>`.
-
-Reads the array form only.
-
-| Parameter | Type | Required | Description |
-| --- | --- | --- | --- |
-| `recipients` | array of strings | yes | Recipient names (position 0). Names are normalized (`alice` becomes `alice.epix`), sorted and deduplicated. |
-| `subject` | string | no | The subject (position 1). Default: empty. |
-| `body` | string | no | The message text (position 2). Default: empty. |
-| `conv_id` | string | no | Reply in this conversation: 32 hexadecimal characters, from an earlier send or a thread row. Pass it as a string at position 3, or in the options object. A value that does not decode to 16 bytes is ignored and a new conversation starts. |
-| `app` | string | no | In the options object (any position after the body). The app to tag the message with. A scoped client always sends as its own app. Default for a full grant: `mail`. |
-
-**Returns:**
-
-| Field | Type | Meaning |
-| --- | --- | --- |
-| `ok` | boolean | `true`. |
-| `conv_id` | string | The conversation, new or the one you replied in. |
-| `recipients` | number | Number of distinct recipients. |
-| `envelopes` | number | Number of pool records the send produced. One record carries up to eight device slots. |
-| `delivery` | string | `"published"` when the records were appended to the pool, `"queued"` when they wait in the outbox and the node keeps retrying in the background. |
+Pass `[recipients, subject, body]`. For a reply add the conversation ID as the fourth argument, either as a string or as `{conv_id}`. Include the intended recipients on every send.
 
 ```js
-async function sendTalkMessage(recipients, subject, body, convId) {
-  var options = { app: "talk" };
-  if (convId) options.conv_id = convId;
-  var result = await epixFrame.cmd("channelSend", [recipients, subject, body, options]);
-  return result.conv_id;
-}
+const sent = await epixFrame.cmd("channelSend", [
+  ["alice.epix"], "Meeting", "Can we start at noon?"
+]);
+const { conv_id, msg_id, delivery, waiting } = sent;
 ```
 
-Notes:
+The result includes `ok`, `conv_id`, local `msg_id`, the number of recipient names in `recipients`, the number of sealed records in `envelopes`, and two delivery fields.
 
-- **Do not resend on `queued`.** Once the command answers, the message is accepted and its encryption state has advanced. A transport failure after that point is reported as `queued`, not as an error, so that a client does not send the same message twice. Neither value means anyone has read the message.
-- **It can be slow.** The node computes the pool's proof of work, and with RLN a proof, for each record. Show progress and keep the button disabled until the answer arrives.
-- **Operator delays.** When the node sets a send delay (`channel_send_jitter_max_secs`), every send answers `queued`. A send to more than eight devices is split into several records, which the node may space out (`channel_burst_jitter_max_secs`). See [Node settings that affect channels](../build/messaging.md#node-settings-that-affect-channels).
-- **Recipients are checked first.** The node reads recipient bundles from the hub only. Check them with [`channelKeyLookup`](#channelkeylookup) while the user types.
-- **Size.** A message that does not fit the hub's largest padding bucket is refused. Send a reference to a file published in the xite instead. See [Limits](../build/messaging.md#limits).
+- `delivery` is `published` when a peer has confirmed storage, `queued` when the node still has records to deliver or `waiting` when nothing could be sealed yet. There is no read receipt.
+- `waiting` lists names still waiting for usable keys. A send can reach some names and wait for others. The node retries automatically. Repeating `channelSend` creates a separate message.
 
-Errors include:
+A missing, revoked or unconfirmed device binding can reject the entire send before the node accepts a message. An expired generation on an otherwise verified device can instead put that name in `waiting`. The encrypted message must fit the pool’s largest bucket. Admission work can take time. Disable duplicate submission until the command returns.
 
-| Error | Cause |
-| --- | --- |
-| `channelSend: [recipients, subject, body, conv_id?]` | The parameters are not an array. |
-| `channelSend: at least one recipient required` | `recipients` is missing or has no string. |
-| `xID required: select or link an identity for this xite` | No identity selected. |
-| `<name> has not published channel keys` | A recipient has no usable bundle in the hub on this node. |
-| `<name>'s identity has been revoked` | The chain reports the recipient's name as revoked. |
-| `this device's identity for <name> has been revoked` | The sending identity's own address is revoked. |
-| `this xite has no pool configured` | The hub's pool descriptor is not available. |
-| `epoch allowance exhausted: send needs <n> units, <used>/<limit> already spent` | The RLN allowance for today is spent. |
-| `this pool requires RLN but no membership is available` | The pool requires RLN and the node has no admission state. |
-| `RLN usage reconciliation is incomplete; channel send was not staged` | The node is still reconciling its usage ledger. Retry later. |
-| `channels: this xite is scoped to app <app>` | A scoped client asked for another app. |
+### channelSendAgain
+
+Pass `[msg_id]` to retry an existing outgoing message for the names it failed to reach. Returns `{ok, msg_id, envelopes, waiting}`. Use this for a user-initiated retry of failed recipients.
+
+### channelWaitingCancel
+
+Pass `[msg_id]` to stop waiting for unavailable keys. Returns `{ok, msg_id, unsent}`. This cannot recall previously sealed messages.
 
 ## Reading
 
 ### channelThreads
 
-Lists the acting identity's conversations, newest activity first.
-
-**Permission:** `CHANNELS` or `Channels:<app>`.
-
-Options are read from an object at position 0 of an array: `[{...}]`. A bare object is not read.
-
-| Parameter | Type | Required | Description |
-| --- | --- | --- | --- |
-| `folder` | string | no | `"all"` (default) lists unarchived conversations, `"starred"` starred unarchived ones, `"archived"` archived ones. Any other value acts as `"all"`. |
-| `offset` | number | no | Rows to skip. Default `0`. |
-| `limit` | number | no | Maximum rows. Default `50`. |
-| `app` | string | no | One app only. A scoped client always sees its own app. |
-| `auth_address` or `xid` | string | no | Identity selector. |
+`channelThreads` takes `[{folder, offset, limit}]`. Choose `all` for unarchived threads (default), `starred` for starred unarchived threads or `archived`. Pagination starts at offset 0 with 50 rows.
 
 **Returns:** `{"threads": [...]}`, empty without an identity. Each thread row:
 
@@ -325,10 +134,9 @@ Options are read from an object at position 0 of an array: `[{...}]`. A bare obj
 | `msg_count` | number | Number of messages. |
 | `unread` | number | Greater than `0` when the conversation has unread messages. |
 | `starred`, `archived` | number | `1` or `0`. |
-| `app` | string | The app the conversation belongs to: the app of its first message. |
 
 ```js
-var result = await epixFrame.cmd("channelThreads", [{ folder: "all", limit: 50, app: "talk" }]);
+var result = await epixFrame.cmd("channelThreads", [{ folder: "all", limit: 50 }]);
 result.threads.forEach(function (thread) {
   var members = JSON.parse(thread.members || "[]");
   renderThread(thread.conv_id, thread.subject, members, thread.unread > 0);
@@ -337,35 +145,15 @@ result.threads.forEach(function (thread) {
 
 ### channelSent
 
-Lists the acting identity's own sent messages across every conversation, newest first.
+`channelSent` takes `[{offset, limit}]` (defaults 0 and 50) and returns `{messages}` with the identity's outgoing messages, newest first. Rows include `msg_id`, `conv_id`, `subject`, `body`, `sent_ms`, `members` and `peer_xid`. Check `queued`, `waiting` and `unsent` for pending and failed recipients.
 
-**Permission:** `CHANNELS` or `Channels:<app>`.
+### channelOutbox
 
-Options are read from an object at position 0 of an array: `[{...}]`.
-
-| Parameter | Type | Required | Description |
-| --- | --- | --- | --- |
-| `offset` | number | no | Rows to skip. Default `0`. |
-| `limit` | number | no | Maximum rows. Default `50`. |
-| `app` | string | no | One app only. A scoped client always sees its own app. |
-| `auth_address` or `xid` | string | no | Identity selector. |
-
-**Returns:** `{"messages": [...]}`, empty without an identity. Each row has `msg_id`, `conv_id`, `subject`, `body`, `sent_ms`, `members` (a JSON-encoded array in a string, as in thread rows), `peer_xid` and `app`.
-
-```js
-var sent = await epixFrame.cmd("channelSent", [{ offset: 0, limit: 20, app: "talk" }]);
-```
+`channelOutbox` takes `[{offset, limit}]` (defaults 0 and 50, maximum 100 rows) and returns `{messages}` in the same format as `channelSent`. Each pending message appears once, even if some records are queued and others still need keys. Messages with only failed recipients remain in Sent.
 
 ### channelConversation
 
-Returns the messages of one conversation, oldest first.
-
-**Permission:** `CHANNELS` or `Channels:<app>`.
-
-| Parameter | Type | Required | Description |
-| --- | --- | --- | --- |
-| `conv_id` | string | yes | The conversation (position 0), as a string or inside an object: `[convId]` or `[{ conv_id: convId }]`. |
-| `auth_address` or `xid` | string | no | Identity selector, in the object form. |
+Pass `[{conv_id}]` or `[conv_id]` to read this identity's messages in one conversation. An unknown conversation gives an empty list.
 
 **Returns:** `{"messages": [...]}`. Each message row:
 
@@ -387,212 +175,78 @@ result.messages.forEach(function (m) {
 });
 ```
 
-Notes:
-
-- The array is required: a bare object fails with `channelConversation: conv_id required`.
-- A conversation this identity does not hold answers with an empty list.
-- A scoped client gets `channels: conversation belongs to app <app>` for a conversation of another app.
+Outgoing messages can also carry `queued`, `waiting` and `unsent`.
 
 ### channelSearch
 
-Searches the subjects and bodies in the acting identity's private index, newest first.
-
-**Permission:** `CHANNELS` or `Channels:<app>`.
-
-Reads the array form only.
-
-| Parameter | Type | Required | Description |
-| --- | --- | --- | --- |
-| `query` | string | yes | What to search for (position 0). |
-| `limit` | number | no | Maximum results (position 1). Default `100`. |
-| `app` | string | no | In an object at position 2. One app only. A scoped client always searches its own app. |
-
-**Returns:** `{"results": [...]}`, empty without an identity. Each result has `msg_id`, `conv_id`, `dir`, `sender_xid`, `subject`, `sent_ms` and `snippet`.
-
-```js
-var found = await epixFrame.cmd("channelSearch", [query, 50, { app: "talk" }]);
-```
-
-Notes:
-
-- By default the node uses SQLite full-text search, so `query` follows the SQLite FTS5 query syntax and a malformed query returns an error. `snippet` is an excerpt with the matched terms wrapped in `[` and `]`.
-- When the operator enables at-rest encryption of the index (`channel_encrypt_at_rest`), the node instead scans the identity's messages for a case-insensitive substring, and `snippet` is the first 80 characters of the body.
-- A missing query fails with `channelSearch: query required`.
-- This command takes no identity selector, because its first parameter is the query.
+Pass `[query, limit]` to search this identity's private index in the current channel. The limit defaults to 100. The default search uses SQLite FTS5 syntax. With encrypted channel storage, the node scans for a case-insensitive substring. The response contains `results` with `msg_id`, `conv_id`, `dir`, `sender_xid`, `subject`, `sent_ms` and `snippet`. Render snippets as untrusted text.
 
 ## Conversation state
 
-These commands change only this node's private index. The sealed records in the pool are never changed. Each answers `{"ok": true}`, needs a selected identity, and takes no identity selector.
+These commands change only the local private index and return `{ok: true}`.
 
 ### channelMarkRead
 
-Marks every message of a conversation read or unread.
-
-**Permission:** `CHANNELS` or `Channels:<app>`.
-
-| Parameter | Type | Required | Description |
-| --- | --- | --- | --- |
-| `conv_id` | string | yes | The conversation (position 0). |
-| `read` | boolean | no | `true` (default) marks it read, `false` unread (position 1). |
-
-**Returns:** `{"ok": true}`.
-
-```js
-await epixFrame.cmd("channelMarkRead", [convId, true]);
-```
-
-A missing `conv_id` fails with `channelMarkRead: conv_id required`.
+Pass `[conv_id, true]` to mark a conversation read or `[conv_id, false]` for unread. The default is `true`.
 
 ### channelSetConvState
 
-Stars, unstars, archives or unarchives a conversation.
-
-**Permission:** `CHANNELS` or `Channels:<app>`.
-
-| Parameter | Type | Required | Description |
-| --- | --- | --- | --- |
-| `conv_id` | string | yes | The conversation (position 0). |
-| `starred` | boolean | no | In an object at position 1. Leave it out to keep the current value. |
-| `archived` | boolean | no | In an object at position 1. Leave it out to keep the current value. |
-
-**Returns:** `{"ok": true}`.
-
-```js
-await epixFrame.cmd("channelSetConvState", [convId, { archived: true }]);
-```
-
-Errors: `channelSetConvState: [conv_id, {starred?, archived?}]` when the parameters are not an array, `channelSetConvState: conv_id required`.
+Pass `[conv_id, {starred: true, archived: false}]`. Omit a field to leave it unchanged.
 
 ### channelDeleteLocal
 
-Deletes a conversation and its messages from this node's private index. Other participants and the user's other devices keep their copies.
-
-**Permission:** `CHANNELS` or `Channels:<app>`.
-
-| Parameter | Type | Required | Description |
-| --- | --- | --- | --- |
-| `conv_id` | string | yes | The conversation (position 0). |
-
-**Returns:** `{"ok": true}`.
-
-```js
-await epixFrame.cmd("channelDeleteLocal", [convId]);
-```
-
-A missing `conv_id` fails with `channelDeleteLocal: conv_id required`.
+Pass `[conv_id]` to remove a conversation locally. Other devices and peers can retain copies.
 
 ## Identity setup
 
-The node sets up channels for every linked identity on its own: it derives the keys, publishes the key bundle into the hub, and retries while the hub is not synced or the chain cannot be reached. These commands report and steer that job. The same controls appear in the Identities section of the node's Config page.
-
-### channelIdentitySetup
-
-Runs the setup job for an identity again now. A failed or pending identity starts over. A published one is checked against the hub and republished if its bundle is missing.
-
-**Permission:** `CHANNELS` or `Channels:<app>`.
-
-Reads the array form `[{...}]` or a bare object.
-
-| Parameter | Type | Required | Description |
-| --- | --- | --- | --- |
-| `auth_address` or `xid` | string | no | Identity selector. Default: the identity the xite uses. |
-
-**Returns:** the setup object, read right after the job was queued:
-
-| Field | Type | Meaning |
-| --- | --- | --- |
-| `state` | string | `"keys"` (keys derived, publish due), `"pending"` (waiting or retrying), `"published"`, `"failed"` (stopped until retried) or `"off"` (channels turned off for this identity). |
-| `error` | string or null | Why the last attempt did not finish. |
-| `attempts` | number | Failed attempts since the last reset. |
-| `next_retry_ms` | number | When a pending identity is retried, in milliseconds since the Unix epoch. |
-| `published_path` | string or null | The hub file that holds the bundle. |
-| `published_ms` | number | When the bundle was last published. |
-| `published_peers` | number | How many peers accepted that publish. |
-
-```js
-var setup = await epixFrame.cmd("channelIdentitySetup", []);
-if (setup.state === "failed") showStatus("Message key setup failed: " + setup.error);
-```
-
-The job runs in the background. Watch for the `setup` [`channelEvent`](#the-channelevent-event) or call [`channelSessionInfo`](#channelsessioninfo) again to see the outcome. Without an identity the command fails with `xID required: select or link an identity for this xite`.
-
-### channelIdentitySetEnabled
-
-Turns channels on or off for one identity the node holds. While off, the identity's incoming messages are not indexed, its unread count is not shown, and its bundle is not published again. A bundle already in the hub stays there.
-
-**Permission:** `ADMIN`.
-
-| Parameter | Type | Required | Description |
-| --- | --- | --- | --- |
-| `auth_address` | string | yes | The identity's `epix1` address (position 0, or the `auth_address` key). |
-| `enabled` | boolean | yes | `true` to turn channels on, `false` to turn them off (position 1, or the `enabled` key). |
-
-**Returns:** the [setup object](#channelidentitysetup). Its `state` is `"off"` after turning off and `"keys"` after turning on.
-
-```js
-var setup = await epixFrame.cmd("channelIdentitySetEnabled", [session.identity.auth, false]);
-```
-
-Notes:
-
-- The command acts on any identity the node holds. It is an administration command: a page needs `ADMIN`, and the node's Config page runs it from the operator socket. A channel grant alone is not enough. (On EpixNet v0.6.8 any channel client can run it.)
-- Errors: `channelIdentitySetEnabled: auth_address required`, `channelIdentitySetEnabled: enabled (bool) required`, `unknown identity <address>`.
+Unless noted otherwise, these commands are available to the canonical Mail client, Xites with `ADMIN` and trusted operator sessions. A `PRIVATE_CHANNELS` grant alone never permits this. Use `[{auth_address}]` or `[{xid}]` to name a held identity unless a different form is shown. An ordinary client should read `channelSessionInfo` and let users manage setup in Config.
 
 ### channelIdentityStatus
 
-Returns the status entry the Config page shows for an identity: a summary, a detail line and the actions that fit its state.
+Returns the Config status object for the selected identity, or `null` when anonymous.
 
-**Permission:** `CHANNELS` or `Channels:<app>`.
+### channelIdentitySetup
 
-Reads the array form `[{...}]` or a bare object.
+Queues a setup attempt and returns the setup object. The node already prepares linked identities automatically when private channels are enabled.
 
-| Parameter | Type | Required | Description |
-| --- | --- | --- | --- |
-| `auth_address` or `xid` | string | no | Identity selector. |
+### channelKeyBundlePublish
 
-**Returns:** `null` without an identity, otherwise:
+Compatibility command that queues setup and returns `{ok, xid, auth, setup}`. Use `channelIdentitySetup` for new integrations.
 
-| Field | Type | Meaning |
-| --- | --- | --- |
-| `provider` | string | `"channels"`. |
-| `state` | string | The setup state, as in the [setup object](#channelidentitysetup). |
-| `summary` | string | For example `"channels: published"`. |
-| `detail` | string | For `published`, the bundle path and peer count. For `pending` and `failed`, the error. |
-| `actions` | array | Each `{cmd, params, label}`: `channelIdentitySetup` ("Retry setup") in the `keys`, `pending` and `failed` states, and always `channelIdentitySetEnabled` ("Turn channels off" or "Turn channels on"), which needs `ADMIN`. |
+### channelIdentitySetEnabled
 
-```js
-var status = await epixFrame.cmd("channelIdentityStatus", []);
-if (status) {
-  statusLine.textContent = status.summary + " (" + status.detail + ")";
-}
-```
+Requires `ADMIN` or a trusted operator session, even for Epix Mail.
 
-## Legacy mail import
+Pass `[auth_address, enabled]` with a boolean. Turning off channels for an identity stops indexing, badges and future publication. Existing directory files can persist. Returns the setup object.
 
-### channelMigrateLegacy
+### channelIdentityUseThisComputer
 
-Imports the acting identity's messages from the earlier Epix Mail format (the `data/users/*/messages.json` files of the Epix Mail xite) into the private index. The node also runs this import on its own, once per identity each time it starts; the command repeats it on request, for example from a settings page.
+If setup is on hold after restoring the same identity on two computers, publish a new key generation from this computer. The other computer can then detect the conflict and stop publishing. Returns the setup object.
 
-**Permission:** `CHANNELS` or `Channels:<app>`.
+### channelIdentityRetire
 
-Reads the array form `[{...}]` or a bare object.
+Resolve a hold in favor of the other computer. This computer stops publishing for the identity and can still read with keys it holds. Returns the setup object.
 
-| Parameter | Type | Required | Description |
-| --- | --- | --- | --- |
-| `auth_address` or `xid` | string | no | Identity selector. |
+### channelSetRetention
 
-**Returns:** `{"imported": number, "skipped": number, "scanned": number}`. All three are `0` when the node does not serve the Epix Mail xite or no legacy files are on disk.
+Pass `["6m"]` or `[{retention: "6m", channel}]`. Choices are `forever`, `10y`, `5y`, `1y`, `6m`, `3m` and `1m`. The node can immediately delete older weeks from its public pool. This leaves private inbox history intact. Returns `{ok, retention, weeks}`.
 
-```js
-var report = await epixFrame.cmd("channelMigrateLegacy", {});
-showStatus(report.imported + " older messages imported.");
-```
+## Migrating older clients { #legacy-mail-import }
 
-Notes:
+- <span id="channelmigratelegacy"></span>**`channelMigrateLegacy`** — Remove this call. The current node handles migration of the former shared channel database. The commands below report conversations it could not assign.
+- <span id="channelsubscribe"></span>**`channelSubscribe`** — Remove this call. Listen for [channelEvent](#the-channelevent-event) on the existing wrapper connection after authorization.
 
-- The import is idempotent: messages already imported and records this identity cannot decrypt are skipped. It reads the legacy files and never changes or removes them.
-- When at least one message is imported, the node pushes a `migrated` [`channelEvent`](#the-channelevent-event).
-- Without an identity the command fails with `xID required: select or link an identity for this xite`.
+## Legacy conversation storage
+
+After migration from the shared channel database, conversations for other apps can remain in `private/channels/unclaimed.db`. No page can open those messages. The following commands require `ADMIN` or a trusted operator session.
+
+### channelUnclaimed
+
+Pass `[]` to get `{apps}`. Each row lists the old `app` tag and the counts of `threads` and `messages`.
+
+### channelUnclaimedDelete
+
+Pass `[]` to permanently delete **all** set-aside conversations. The result's `deleted` field indicates whether there was anything to delete.
 
 ## Local profile state
 
@@ -600,7 +254,7 @@ Notes:
 
 Reports whether local profiles can be used on this xite, whether the xite holds `LOCAL_PROFILE`, the user's own profile and the node's limits. It is the only local profile command that answers before the permission is granted, so call it first.
 
-**Permission:** none to read the grant state. The other fields need `LOCAL_PROFILE`.
+The command reports availability, grant state and limits without permission. Access to the profile and xID selection requires `LOCAL_PROFILE`.
 
 No parameters. Pass `{}`.
 
@@ -624,7 +278,7 @@ No parameters. Pass `{}`.
 | `list_documents` | `64` | User documents accepted per list. |
 | `list_attempts` | `128` | User documents attempted per list. |
 | `list_bytes` | `8388608` | Bytes read per list (8 MiB). |
-| `record_checks` | `512` | Signature checks per list. |
+| `record_checks` | `512` | Message records checked per list. |
 | `decrypt_attempts` | `256` | Decryption attempts per list. |
 
 ```js
@@ -659,7 +313,8 @@ The profile view:
 | --- | --- | --- |
 | `author` | string | The profile's `epix1` signing address. It is also the user directory name: `data/users/<author>/`. |
 | `display_name` | string | The display name. |
-| `encryption_key` | string | The public key other members encrypt group messages to. |
+| `protocol` | string | New profiles use `epix-local-profile/2`. |
+| `encryption_key` | string | Base64 X-Wing public key for a version 2 profile. |
 | `own` | boolean | Whether this is the current user's profile. |
 | `signed_profile` | object | The signed profile record. Treat it as opaque and pass it back unchanged to [`localProfileGroupCreate`](#localprofilegroupcreate). |
 | `xid` | object or null | `null` without a link. Otherwise `{"name": string, "status": string}`; see [`localProfileLinkXid`](#localprofilelinkxid). |
@@ -714,6 +369,8 @@ Notes:
 - Errors: `Create a local profile first`, `Missing room`, `Missing text`, `Invalid text length or characters`, and the signed write error described under [`localProfileCreate`](#localprofilecreate).
 
 ### localProfileGroupCreate
+
+New groups require [version 2 profiles](../build/messaging.md#how-local-profiles-work) for every member. Pass the complete signed profiles with their encryption and signing keys intact.
 
 Creates a private group from profiles that have reached this node, and stores an encrypted invitation that every member can open. Members see the group when they next list.
 
@@ -818,7 +475,7 @@ Notes:
 
 - **There is no dedicated event.** Other users' updates arrive as ordinary signed files, announced by `setSiteInfo` events (see [Events pushed to the page](xite.md#events-pushed-to-the-page)). The node does not send that event to the connection whose command made the change, so use the result of your own command or list again after it.
 - Only files covered by verified, signed manifests count. Unsigned files, changed files and invalid signatures are counted in `rejected` and never shown.
-- The node reads at most 128 user documents, accepts at most 64, reads at most 8 MiB, checks at most 512 signatures and attempts at most 256 decryptions per call. When a limit is reached, `truncated` is `true`.
+- The node reads at most 128 user documents, accepts at most 64, reads at most 8 MiB, checks at most 512 messages and attempts at most 256 decryptions per call. When a limit is reached, `truncated` is `true`.
 - xID link status is looked up for at most four linked profiles per call. The others report `status: "unknown"`.
 
 ### localProfileOpen
@@ -846,7 +503,7 @@ for (var i = 0; i < doc.private_messages.length; i++) {
 }
 ```
 
-Errors include `Not a recipient` (none of the copies is for this user), `Not a private envelope`, `Invalid local profile signature`, `Invalid local profile scope or size` (a record of another xite or over 192 KiB), `Invalid recipient count` and `Not a group member`.
+Errors include `Not a recipient` (no content key could be opened by this user), `Not a private envelope`, `Invalid local profile signature`, `Invalid local profile scope or size` (a record of another xite or over 288 KiB), `Invalid recipient count` and `Not a group member`.
 
 ### localProfileVerify
 
@@ -873,7 +530,7 @@ A record of any other kind fails with `Unsupported local profile record`. Verifi
 
 ### localProfileLinkXid
 
-Links the local profile to the xID identity selected for this xite, so other users can see a name next to the profile. The node signs a link record with the identity's key, embeds it in the profile and publishes the profile.
+Links the local profile to the xID identity selected for this xite, so other users can see a name next to the profile. The node signs the link with the selected identity’s secp256k1 key and the profile’s ML-DSA-65 key. It embeds the link in the profile and publishes it. Existing version 1 links must be renewed before the profile can be upgraded.
 
 **Permission:** `LOCAL_PROFILE`.
 
@@ -905,9 +562,9 @@ Notes:
 
 ## Related pages
 
-- [Channels and local profiles](../build/messaging.md): concepts, privacy properties, the Epix Mail and Epix Mesh Chat walkthroughs, and the xite setup for local profiles.
+- [Channels and local profiles](../build/messaging.md) covers channel setup, privacy and an Epix Mesh Chat example.
 - [API overview](index.md): how commands travel, errors, pushed events and the full command index.
-- [Wrapper commands](wrapper.md): `wrapperPermissionAdd`, which asks for `CHANNELS`, `Channels:<app>` and `LOCAL_PROFILE`.
+- [Wrapper commands](wrapper.md): `wrapperPermissionAdd`, which asks for `PRIVATE_CHANNELS` or `LOCAL_PROFILE`.
 - [Xite and server commands](xite.md): `channelJoin`, `siteInfo` and the `setSiteInfo` event.
 - [The wrapper sandbox](../build/sandbox.md): the permission model.
 - [Channel cryptography](../internals/channels-crypto.md): how channel messages are sealed.

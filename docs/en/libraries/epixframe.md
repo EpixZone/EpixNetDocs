@@ -11,7 +11,7 @@ The name is used for two things. The **EpixFrame API** is the set of commands a 
 | | |
 | --- | --- |
 | Repository | [EpixZone/epixframe](https://github.com/EpixZone/epixframe) |
-| Example build | [`0f168e2`](https://github.com/EpixZone/epixframe/tree/0f168e201b9d46525aa7f4aa47e9a15e69cb0ad8/dist), after the `v1.1.1` tag |
+| Example build | [`9e82a08`](https://github.com/EpixZone/epixframe/tree/9e82a08502a3f24e19a7e40854f522626d48d66d/dist), after the `v1.1.1` tag |
 | License | MIT |
 | Dependencies | None |
 | Size | About 12 KB minified, 29 KB unminified |
@@ -28,7 +28,7 @@ The repository's `dist/` folder contains three builds:
 | `dist/epixframe.js` | UMD, readable | You load scripts with `<script>` tags and want to read or debug the source. Most official xites ship this one |
 | `dist/epixframe.esm.js` | ES module | You use `import`, with or without a bundler |
 
-Copy the file you chose to a folder such as `js/lib/` in your xite, record where it came from, and keep the license file next to it. The example xite uses [commit `0f168e2`](https://github.com/EpixZone/epixframe/tree/0f168e201b9d46525aa7f4aa47e9a15e69cb0ad8/dist). It includes the wrapper origin checks added after `v1.1.1`.
+Copy the file you chose to a folder such as `js/lib/` in your xite, record where it came from, and keep the license file next to it. The example xite uses [commit `9e82a08`](https://github.com/EpixZone/epixframe/tree/9e82a08502a3f24e19a7e40854f522626d48d66d/dist). It recognizes both legacy and hybrid Xites on a local node. If a new clone loads but never connects to its wrapper, check the bundled library. A native address uses the full 63-character hostname label, so the content origin omits the legacy `epix-` prefix. Keep the origin and parent checks in place when upgrading.
 
 !!! note "Not on the npm registry"
     The repository has a `package.json` named `@epixzone/epixframe`, but the package is not published to the npm registry at the time of writing, so `npm install @epixzone/epixframe` does not work. Copy the file from the repository instead.

@@ -546,7 +546,7 @@ Asks the visitor to grant the xite a permission. The wrapper shows a prompt with
 | --- | --- | --- | --- |
 | (value) | string or array | yes | The permission name, as a string or as a one-element array such as `["Merger:EpixPost"]`. The two forms differ only when the permission is already granted. |
 
-The node accepts these names: `ADMIN`, `NOSANDBOX`, `CHANNELS`, `LOCAL_PROFILE`, `Merger:<type>` and `Channels:<app>`. The part after `Merger:` must start with a letter or digit, be at most 128 characters long and contain only letters, digits, `_`, `.` and `-`. The part after `Channels:` must be 1 to 32 characters of lowercase letters, digits, `_` and `-` (EpixNet v0.6.8 applies the `Merger:` rule to both). What each permission allows is described in [The wrapper sandbox](../build/sandbox.md).
+The node accepts `ADMIN`, `NOSANDBOX`, `PRIVATE_CHANNELS`, `LOCAL_PROFILE` and `Merger:<type>`. The part after `Merger:` must start with a letter or digit, be at most 128 characters long and contain only letters, digits, `_`, `.` and `-`. A `PRIVATE_CHANNELS` grant is scoped to the [xite’s own pool](messaging.md#channel-commands). What each permission allows is described in [The wrapper sandbox](../build/sandbox.md).
 
 **Returns:**
 
@@ -580,18 +580,21 @@ Notes:
 
 ### evxRequest
 
-Asks the visitor for consent to run the xite's EVX programs. EVX runs sandboxed WebAssembly programs that a xite declares in its `content.json`; see [EVX programs](../build/evx.md). The wrapper inspects the declaration, shows a consent dialog that lists the programs, their capabilities and limits and any scheduled jobs, and acts on the visitor's choice.
+Asks the visitor for consent to run the xite’s EVX programs. Check [platform support](../build/evx.md#status-and-availability) before offering desktop-specific actions. Mobile interactive sessions use one-time approval. EVX runs sandboxed WebAssembly programs that a xite declares in its `content.json`; see [EVX programs](../build/evx.md). The wrapper inspects the declaration, shows a consent dialog that lists the programs, their capabilities and limits and any scheduled jobs, and acts on the visitor's choice.
 
 **Permission:** none. The visitor decides in the wrapper's dialog.
 
 | Parameter | Type | Required | Description |
 | --- | --- | --- | --- |
 | `program` | string | no | The id of a program the page wants to run once. When it names a usable program that the declaration allows to run once, the dialog offers **Allow once** next to **Enable EVX for this xite** and **Deny**. |
+| `terminal_options` | object | no | Interactive programs can request settings such as `{"persistent_storage":true}` when the signed capabilities and host permit it. See [EVX commands](evx.md). |
+| `boot_intent` | boolean | no | On a user gesture, request reuse of a compatible desktop session grant. The wrapper checks the declaration and settings again. |
 
 **Returns:** an object.
 
 | Outcome | Response |
 | --- | --- |
+| Interactive session started | `{granted: true, mode, terminal, wall_seconds}` and supported options. For binary I/O, `binary` is `true`. Use [evxTerminal](evx.md#evxterminal). |
 | Denied, or the dialog was closed | `{"granted": false}` |
 | Enabled | `{"granted": true, "mode": "enable"}` |
 | Enable refused by the node | `{"granted": false, "mode": "enable", "error": "<reason>"}` |

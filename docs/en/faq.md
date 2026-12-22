@@ -10,7 +10,7 @@ Short answers to the questions people ask most often about EpixNet, with links t
 
 ### What is EpixNet?
 
-EpixNet is a peer-to-peer web platform. Websites, called *xites*, are stored on the computers of the people who visit them instead of on a central server. Each xite is signed by its owner, and every node verifies the signature and the file hashes before it accepts content from another peer. See [How EpixNet works](start/how-it-works.md).
+EpixNet is a peer-to-peer web platform. Websites, called *xites*, are stored on the computers of the people who visit them instead of on a central server. Each xite defines who can publish. Every node verifies the signatures and file hashes before it accepts content from another peer. See [How EpixNet works](start/how-it-works.md).
 
 ### What is a xite?
 
@@ -20,11 +20,11 @@ A xite is a folder of web files plus a signed manifest named `content.json`. It 
 
 | Platform | How you get it |
 | --- | --- |
-| Windows | Installer from the [releases page](https://github.com/EpixZone/EpixNet/releases) |
-| macOS | Disk image from the releases page |
-| Linux | `.deb`, `.rpm` or AppImage from the releases page |
+| Windows | [Installer or portable ZIP](start/install-windows.md) |
+| macOS | [Disk image](start/install-macos.md) |
+| Linux | [Packages, AppImage or a server tarball](start/install-linux.md) |
 | Android | APK from the releases page. Requires Android 8 or later on a 64-bit ARM device. |
-| iOS | Built from source with Xcode. Store releases are in preparation. |
+| iOS | [Build from source with Xcode](start/install-ios.md) for iOS 17 or later. |
 
 You can also build every platform from source. Start at [Install EpixNet](start/install.md).
 
@@ -35,7 +35,8 @@ Yes. The Android and iOS apps run the same node as the desktop, wrapped in a bro
 - Phones do not accept incoming clearnet connections. They can still be reached through their Tor or I2P address.
 - Installing browser extensions from xites works on desktop and Android, not on iOS.
 - The iOS build leaves out the BitTorrent features.
-- On Android 10 or later, nearby devices can connect over Bluetooth or Wi-Fi Aware without Internet access.
+- Both platforms support [nearby mesh](start/privacy.md#nearby-phones). For an Android and iPhone pair, enable Bluetooth on both phones. They can use a faster shared Wi-Fi path when available. Wi-Fi Aware uses separate pairing flows on the two platforms.
+- Both support [interactive EVX programs](build/evx.md#interactive-sessions) with user-approved network and storage access.
 
 See [Install on Android](start/install-android.md) and [Install on iOS](start/install-ios.md).
 
@@ -53,14 +54,22 @@ The Python implementation is archived. The current node is a rewrite in Rust, an
 
 | Area | Python version | Current Rust node |
 | --- | --- | --- |
-| Peer protocol | A msgpack-based protocol | EDX, which adds verified streaming and range requests. A current node accepts only EDX connections, so it does not exchange data with Python nodes. |
+| Peer protocol | A msgpack-based protocol | EDX2 supports verified streaming and range requests. Current nodes cannot exchange files with EDX1 or Python nodes. |
 | Tor | An external Tor program | Tor runs inside the node. I2P and Reticulum mesh are also built in. |
 | Browser | Any browser, pointed at the local port | EpixNet Browser on desktop (a managed Firefox with the Epix Wallet), plus Android and iOS apps. A system browser still works. |
-| Identity | Provider certificates, and later xID | Linked xID identities only. A node can hold several, with one default and a separate choice per xite. |
-| Private messaging | Encrypted messages stored in public user files, with visible metadata | Channels, which are designed to also hide who is talking to whom |
+| Identity | Provider certificates, and later xID | Linked xID identities with a default and per-xite choice. Apps can also use local profiles without a name. |
+| Private messaging | Encrypted messages stored in public user files, with visible metadata | Separate pools for each xite. [Channel privacy](start/privacy.md#private-channels) explains what peers can observe. |
 | Terminology | Site | Xite. API command names such as `siteInfo` keep the old spelling. |
 
-What carried over: the address format, the signature scheme, the `content.json` signing rules and the `users.json` key file. On first start the Rust node migrates a Python-era profile it finds in its data folder. See [Python interoperability](internals/python-interop.md).
+Existing 43-character addresses still work. New xites use a longer address and two owner signatures. See [Python interoperability](internals/python-interop.md) before migrating an old profile.
+
+### Why do I see a Mail tile on a fresh node?
+
+A featured tile is a shortcut. Check the Dashboard xite list to see what the node has downloaded. The direct Android APK normally shows community tiles. The Play bundle and iOS release build request a smaller selection. [Private channels](start/privacy.md#private-channels) are enabled by default and work without installing Epix Mail. Other xites can ask to use their own channel.
+
+### Does xID download everyone's public keys?
+
+By default, your node keeps the directory rules and serves your own signed bundles. It fetches other names as needed. A mirror can opt into the full directory. Automatic verification of unknown senders may reveal a requested name to directory peers. Turn off **Automatically verify unknown senders** in Config to review those requests yourself. See [Public key bundles](start/xid.md#public-key-bundles).
 
 ## Privacy and safety
 
@@ -120,6 +129,10 @@ Each node operator decides what their node holds. You are never required to keep
 5. Your node keeps the xite and shares it with other peers.
 
 Optional files, such as videos, are fetched when you open them. See [How EpixNet works](start/how-it-works.md#what-happens-when-you-open-a-xite).
+
+### Will a download resume if there are no seeders?
+
+Yes, if your node has registered the xite, you keep it active and you are downloading it as a visitor. A new peer can wake the retry. Keep **Offline mode** off and leave the xite in the Dashboard. A peer still needs to have the signed files. If a `.epix` name has never resolved, leave the waiting page open or try the full address. See [Download recovery](internals/edx.md#download-recovery).
 
 ### Do I host every xite I visit?
 
@@ -190,7 +203,7 @@ The **Save as .zip** action in the xite sidebar is different: it exports one xit
 
 ### Can I use the same identity on more than one device?
 
-Yes. Your identities are derived from the master seed, so restoring a backup that includes **Keys & identity** on a second device gives it the same identities. Keep in mind that the backup is as sensitive as the keys themselves. For private messages, a name can have several linked devices, and a message sent to the name reaches every active one.
+Link a separate identity for each device to the same name. Restoring one identity onto two active devices can put channel key publication on hold. Use Config to choose which device should keep publishing for that identity. See [Several devices, one name](start/xid.md#several-devices-one-name).
 
 ### Can I run EpixNet on a server?
 
@@ -202,7 +215,7 @@ Yes, for standalone nodes. Give each instance its own `EPIX_DATA_DIR` and start 
 
 ### Can I use EpixNet without Internet access?
 
-Xites you have already downloaded open from your disk with no connection at all. To exchange content with nearby devices, turn on LAN discovery or the Reticulum mesh in the **Offline & Mesh** section of the Config page. Both are off by default. Name resolution needs the chain, so use `epix1` addresses when you are offline. See [Privacy and routing](start/privacy.md).
+You can read downloaded files from disk. To exchange data without internet access, keep **Offline mode** off and enable LAN discovery or [nearby mesh](start/privacy.md#nearby-phones). Use the full `epix1` address when you cannot resolve a name. [Epix Mesh Chat](start/apps.md#epix-mesh-chat) supports local profiles without a wallet.
 
 ### How do I see how much bandwidth it uses?
 
@@ -210,17 +223,21 @@ The Dashboard's Stats view shows bandwidth, request and peer charts, including a
 
 ### How do I check which version I am running?
 
-Open the Dashboard menu (the ☰ button). The bottom of the panel shows the version, for example `EpixNet v0.6.8`. From a terminal, `epix-server --version` prints the same. The `serverInfo` API command also reports `rev`, the short Git commit the build was made from, which you can match against the commits in the [EpixNet repository](https://github.com/EpixZone/EpixNet). See [Check the version](start/running.md#version).
+Open the Dashboard menu (the ☰ button). The bottom of the panel shows the version. From a terminal, `epix-server --version` prints the same. The `serverInfo` API command also reports `rev`, the short Git commit the build was made from, which you can match against the commits in the [EpixNet repository](https://github.com/EpixZone/EpixNet). See [Check the version](start/running.md#version).
 
 ## Names and identity
 
 ### What is a xite address?
 
-It is the public identifier of a xite: a bech32 string with the prefix `epix`, derived from the xite's public key. Only the holder of the matching private key can publish under it. See [Addresses and keys](start/how-it-works.md#addresses-and-keys).
+New xites and fresh clones have a 63-character `epix1…` address that binds the secp256k1 and ML-DSA-65 public keys. Older 43-character addresses still work. Both use the same prefix. Keep the full address in links and use a separate [wallet account](web3/index.md) for payments.
+
+### Do I have to move an existing xite?
+
+No. You can keep the existing address and [enable hybrid signing](build/publishing.md#enroll-an-existing-xite). Once enrolled, you need both owner signatures for future root updates. Readers learn the second key from the signed root. To bind both keys directly in the address, publish at a new address and update the links you control.
 
 ### Can I choose a custom address?
 
-Addresses are derived from keys, so you cannot pick one freely. You can search for a key whose address starts with a chosen prefix, and addresses such as `epix1talk...` are of this kind. The [EpixVanity](https://github.com/EpixZone/EpixVanity) repository contains a vanity address generator. For a readable address that anyone can type, register a `.epix` name instead.
+A vanity generator searches for keys yielding a chosen prefix. Check that your version of [EpixVanity](https://github.com/EpixZone/EpixVanity) supports the address format you want. A 43-character address cannot be turned into a native one by editing it. Review [publishing backups](build/publishing.md#back-it-up) before using an imported key.
 
 ### How do I get a .epix name?
 
@@ -240,11 +257,11 @@ A xite address identifies a xite and is free to create. An xID is a `.epix` name
 
 ### How do I create a xite?
 
-Click **Create new xite** in the Dashboard, or run `epix-server siteCreate` on the command line. Either way you get a new address and a private key held by your node. Edit the files, sign, and publish. The [quick start](build/quickstart.md) walks through every step.
+Click **Create new xite** in the Dashboard, or run `epix-server siteCreate` on the command line. Both create a hybrid address and save the owner account key in your publishing profile. Edit the files, sign, and publish. The [quick start](build/quickstart.md) walks through every step.
 
 ### Are xites limited to static HTML and CSS?
 
-No. A xite page is delivered as static files, but it can use the EpixFrame API to query a SQL database that the node builds from the xite's JSON files, let users sign and publish their own content, send private messages over channels, and stream media. It can also connect a wallet with EpixKit to use smart contracts on Epix Chain. What a xite cannot have is server-side code. See [Anatomy of a xite](build/anatomy.md).
+No. A xite page is delivered as static files, but it can use the EpixFrame API to query a SQL database that the node builds from the xite's JSON files, let users sign and publish their own content, send private messages over channels, and stream media. It can also connect a wallet with EpixKit to use smart contracts on Epix Chain. A xite can also offer [EVX programs](build/evx.md) that run locally with the visitor’s consent. See [Anatomy of a xite](build/anatomy.md).
 
 ### Can I use React or another framework?
 
@@ -256,9 +273,11 @@ When you sign and publish, your node pushes the new manifest to the peers it is 
 
 ### What happens if I lose the private key of my xite?
 
-If your node still has its master seed, you may not have lost it. Owner keys are derived from the seed, and a xite created by a current node records the derivation index in its signed `content.json`. Turn on **This is my xite** in the xite sidebar to attempt recovery. A `users.json` backup made after the xite was created also contains the key.
+For a xite you created with your profile, restore the original master seed and the signed root with its `address_index`. Your number of other xites does not matter. Imported private keys need their own backups. The printed account key alone cannot recreate the ML-DSA-65 key. Follow [Recover it](build/publishing.md#recover-it).
 
-If neither the seed nor a backup is available, the xite can no longer be updated. Existing copies keep working, but nobody can sign a new version. See [Sign and publish](build/publishing.md).
+### Can a developer publish without my wallet or owner keys?
+
+Yes. On a native xite you can [delegate a directory](build/signing-access.md#delegate-a-directory) to their ML-DSA-65 public key. They can publish files in that directory independently. To require a second person to approve whole releases, use [root co-signers](build/signing-access.md#approve-a-root-update) instead. An eligible wallet can supply a co-signature.
 
 ### How do I discard changes I have not signed?
 

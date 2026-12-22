@@ -4,7 +4,7 @@ description: xID from a user's point of view. Register a .epix name, set a profi
 
 # xID: names and identity
 
-xID is EpixNet's naming and identity system. It gives you a readable name such as `alice.epix`, a small public profile, and a way to prove that the things you post on different xites come from the same person. This page is for users: how to get a name, how to use it in apps, and what becomes public when you do. Developers should read [xID for developers](../web3/xid.md).
+xID is EpixNet's naming and identity system. It gives you a readable name such as `alice.epix`, a small public profile, and a way for readers to check which devices can post under your name. This page is for users: how to get a name, how to use it in apps, and what becomes public when you do. Developers should read [xID for developers](../web3/xid.md).
 
 A xite is a website published on EpixNet. See the [glossary](../reference/glossary.md) for other terms.
 
@@ -26,11 +26,11 @@ Two kinds of keys are involved, and it helps to keep them apart:
 
 Linking tells the chain "this node identity speaks for this name". After that, apps can show your posts under `yourname.epix`, and other people's nodes can check that claim against the chain for themselves.
 
-You do not need an xID to browse. You need one to post in most apps.
+You can browse without an xID. Some apps require a linked name to post. Others, such as Epix Mesh Chat, can use a [local profile](../build/messaging.md#local-profiles) offline.
 
 ## Open the xID manager
 
-Everything on this page happens in the xID xite, which the Dashboard lists under **Discover** as **xID**. Its address is `epix1xauthduuyn63k6kj54jzgp4l8nnjlhrsyaku8c`.
+Open **xID** under **Discover** on the Dashboard to register and manage names. Its address is `epix1xauthduuyn63k6kj54jzgp4l8nnjlhrsyaku8c`.
 
 ![The xID manager with its Register, Search, My Names, Prices and Stats pages](../img/screenshots/app-xid.png)
 
@@ -38,14 +38,15 @@ Its pages are **Register**, **Search**, **My Names**, **Prices**, and **Stats**.
 
 ## Register a name
 
-You need a wallet on Epix Chain with enough EPIX to cover the registration fee and the network fee.
+You need a wallet on Epix Chain with enough EPIX to cover the registration fee and the network fees for both transactions.
 
 1. Open the xID manager. The **Register** page is the first one you see.
 2. Type the name you want. Availability and the fee are checked as you type.
 3. Click **Connect wallet** and approve the connection. Connecting is free and sends no transaction. If your wallet is on another network, the page offers to switch it to Epix.
-4. Review **Cost and wallet**: the one-time registration fee, the estimated network fee, and your balance.
-5. Click **Register** and approve the transaction in your wallet.
-6. When the page reads "*yourname*.epix is yours", choose **Manage your name** to continue.
+4. Review the one-time registration fee, estimated network fees and your balance under **Cost and wallet**.
+5. Click **Register**. On EpixChain v0.7.6 and later, approve the first transaction to submit a hidden commitment to your chosen name. Keep the same wallet connected.
+6. After the next block, approve the registration transaction. Only this second transaction gives you the name. If you stop after the first approval, try again in the same browser and wallet so the [xID manager](https://github.com/EpixZone/EpixNet-xAuth#name-registration) can resume while the commitment is valid.
+7. When the page reads "*yourname*.epix is yours", choose **Manage your name** to continue.
 
 ### Name rules
 
@@ -58,9 +59,9 @@ You need a wallet on Epix Chain with enough EPIX to cover the registration fee a
 - The registration fee depends on the length of the name. The **Prices** page shows the current price tiers and a fee calculator. Both are read from the chain, so check them there instead of relying on a figure quoted elsewhere.
 - The fee is paid once. There are no renewals, and names do not expire.
 - Registration fees are burned, which means they are destroyed and paid to nobody.
-- The network fee for processing the transaction is separate and is set by your wallet.
+- Each transaction has its own network fee. Your wallet shows the final amount.
 
-The page fetches the fee from the chain again just before it asks your wallet, and stops if the price changed, so you never approve a stale quote. It also simulates the transaction first. If it would fail, you see the reason without the wallet opening.
+The manager checks the quoted price again and simulates the transaction before asking the wallet. Prices or availability may still change before the chain processes the registration.
 
 If you do not have enough EPIX, the card's funding help shows your receive address and where to look for EPIX.
 
@@ -91,7 +92,7 @@ Saving a profile is a chain transaction with a network fee.
 
 ### Transfer
 
-**Transfer Name** at the bottom of a name's page moves ownership to another wallet address. This is irreversible. The new owner controls the profile, the records, and the linked identities.
+**Transfer Name** at the bottom of a name's page moves ownership to another wallet address. This is irreversible. The profile and records travel with the name. The [chain revokes existing active identities](https://github.com/EpixZone/EpixChain/blob/main/x/xid/keeper/registration.go) on transfer. The new owner should review the destination and link their own devices.
 
 ## Link your node identity
 
@@ -104,7 +105,7 @@ The usual way is to start in the app you want to use.
 1. In the app, choose the option to sign in or connect an xID. The node shows a picker titled "Select the xID account you want to use on this site".
 2. Pick an identity you already linked, or choose **New** to link another.
 3. Choosing **New** opens the xID manager in a three-step wizard: **Connect wallet**, **Choose name**, **Link and return**.
-4. Select a name you own, or register one on the spot. Registration and linking are separate transactions, and each has a network fee.
+4. Select a name you own, or register one on the spot. Linking requires its own transaction after registration.
 5. Approve the link transaction in your wallet.
 6. The wizard waits until your node has confirmed the link on the chain, then sends you back to the app with the identity selected.
 
@@ -124,11 +125,13 @@ Open **Configuration** in the Dashboard menu and scroll to **Identities**.
 
 ### From a name's page
 
-On a name's detail page, the **Linked Identities** section shows your current node identity with a **Link as Identity** button, and a **+ Link Identity** form where you can paste any identity address and give it a label such as "laptop" or "server".
+Open the name’s **Linked Identities** section and choose **Link as Identity** or use **+ Link Identity** to enter an address and a public label. Start on the device that holds the identity key. The node signs a link proof before the wallet asks you to approve a new link. If you only change the label of an already active identity, you can do that from another device.
 
 ### Several devices, one name
 
-Each node has its own identities. To post under the same name from a second computer or a phone, link that device's identity to the name as well. A name can hold several linked identities, each with its own label.
+Each node has its own identities. To post under the same name from a second computer or a phone, link that device's identity to the name as well. Give each linked identity a public label you can recognize.
+
+If you restore the same keys on two computers, both can try to publish different message keys for the same device. EpixNet can pause publication and show **hold** in **Config → Identities → Channels**. Choose **Use this computer** on the computer you want to keep publishing from, or **Retire this computer** to leave publication to the other one. Retiring stops local publication. To remove the device's authority on chain, [revoke its identity](#revoke-an-identity).
 
 ### Choosing an identity per xite
 
@@ -139,17 +142,23 @@ Your default identity applies everywhere until you choose otherwise. To use a di
 If a device is lost or a key may have been copied, open the name's page and click **Revoke** next to that identity.
 
 - The identity is marked **Revoked** on the chain, with the block number at which it was revoked. It stays in the list as a record.
-- Revoking does not remove content that the identity already published. If a key was misused, that content has to be dealt with on each xite where it was posted.
+- Revoking leaves previously published files on peers. Earlier signatures can still be checked against the retained revocation record.
+- A name supports [32 identity records](https://github.com/EpixZone/EpixNet-xAuth#linked-identities), including revoked ones. Removing a revoked entry frees a slot, but old content can lose its attribution to that name. The address remains reserved to the same name. Removing a record on chain is separate from forgetting a local identity in Config.
 
 ## Point a name at a xite
 
 A name can also be the address of a xite, so that visitors type `yourname.epix` instead of a long `epix1...` address.
 
-1. Publish your xite and open it in EpixNet.
-2. Copy its `epix1...` address, or the full address from the address bar.
+New Xites and clones have 63-character hybrid addresses. Older Xites keep their 43-character addresses. The [updated xID manager](https://github.com/EpixZone/EpixNet-xAuth/pull/28) accepts both in the **EpixNet xite** record. Your wallet and linked identity addresses stay the same.
+
+1. Publish your Xite and open it in EpixNet.
+2. Copy its entire `epix1…` address or the full URL.
 3. On the name's page, open **Xite & other records** and choose to set a record. The **EpixNet xite** record type is selected for you.
-4. Paste the address. A preview shows the destination. Only the xite address is stored.
+4. Paste the address or URL. Check that the preview matches the full address of your Xite. Only the address is stored.
 5. Click **Save xite address** and approve the transaction.
+
+!!! note "If the manager rejects a 63-character address"
+    Check the hint below **Xite address or URL**. If it lists both lengths, copy the address again and check the preview. Older versions accept only 43 characters. Update the xID Xite or use a [compatible client](../web3/xid.md#give-your-xite-a-name). Never shorten the address or substitute your wallet address.
 
 After the transaction confirms, EpixNet nodes can resolve the name to your xite. Nodes cache name lookups, so the change can take a while to appear everywhere. On your own node you can speed that up with **Clear xID Cache** on the Config page.
 
@@ -186,13 +195,13 @@ The **Search** page works without a wallet.
 - **Find a wallet's names** lists every name owned by a `0x...` or `epix1...` wallet address.
 - An identity lookup shows which name a node identity address is linked to.
 
-The **Stats** page shows the number of registered names, the total registration fees burned, a breakdown by top-level domain, and up to five recent xIDs taken from the user data your node holds.
+The **Stats** page lists registered names from the chain. Its **Last updated** date comes from the signed user manifest on your device and can be blank for names you have never downloaded.
 
 ## How apps use your xID
 
 - **Epix Talk** and **Epix Post** identify you by your xID. Your posts appear under your name, and your content is stored on the xite in a folder that belongs to your identity.
-- **Epix Mail** addresses messages by name. Avatars and names in its directory come from the chain, and a link such as "message this person" on a profile opens the composer with the name filled in.
-- **The xID xite itself** is where each linked identity publishes the public keys that encrypted messaging needs, so that others can write to you by name.
+- **Private channels** let people message you by name. Epix Mail is optional. Each messaging Xite keeps its own inbox. Both people need to open the same Xite and grant it access to use that inbox.
+- **Other apps** can ask you to sign a challenge as your selected identity. Check the Xite, identity, purpose and message in the prompt before approving.
 
 When another person's node receives something you posted, it does not take the name on trust. It checks with the chain that the signing identity really is an active linked identity of that name. Your node does the same for content from others. The technical details are in [How the node verifies xID](../internals/xid-light-client.md).
 
@@ -201,9 +210,29 @@ When another person's node receives something you posted, it does not take the n
 
 See [Featured xites](apps.md) for the apps themselves.
 
+## Public key bundles
+
+**Private channels** are enabled by default under **Config → Channels**. When you link an identity, EpixNet prepares and publishes a small public file in the xID Xite. This **key bundle** gives other devices the public keys they need to start an encrypted conversation with you. The node keeps the private keys. The public file can reveal which names use channels, how many devices are linked for messaging and when their keys were updated.
+
+You can check publication under **Config → Identities → Channels**. **Published** means your bundle is in your signed directory. If setup is pending, let the xID Xite sync and check that the node can reach the chain. You can choose **Retry setup**. To prevent future publication for one identity, choose **Turn channels off**. Previously published files can remain on peers.
+
+**Upgrading an existing identity.** Update all devices that exchange messages. The node publishes a new bundle signed with both your linked key and an ML-DSA-65 key. A normal upgrade needs no new registration, wallet transaction or manual key entry. Config shows the device's signing fingerprint after publication. If you lose a device's seed, link a new device address and revoke the old one.
+
+### What gets downloaded
+
+Your node keeps the xID Xite's shared files and the directories for names linked on this device. It can serve your own signed files without mirroring everyone else. When you send a message or check a recipient, the node asks peers for that name's files and verifies them. A reachable peer with a copy is needed for a first lookup if the person's device is offline.
+
+**Config → Storage → Mirror the xID directory** downloads the whole directory. **Keep full copies** also enables mirroring. Both are optional. Turning mirroring off leaves already downloaded files in place.
+
+### Unknown senders
+
+By default, **Automatically verify unknown senders** lets your node look up missing public keys when it opens a first message. The message stays hidden until the sender checks out. Directory peers can see which names you request.
+
+For more privacy, turn off **Config → Channels → Automatically verify unknown senders**. When a key is missing, choose **Verify unconfirmed sender** beside the name under **Config → Identities → Channels**. This approves the lookup. The same verification still applies. Existing conversations, checks with local keys and explicit recipient lookups continue.
+
 ## What is public
 
-Everything stored in an xID is on a public ledger. Anyone can read it, with or without EpixNet, and it cannot be erased.
+The following information is part of the public chain history. Anyone can read it, with or without EpixNet. Public messaging bundles are stored separately on the xID Xite. Private messages travel through each app’s encrypted channel.
 
 | Public | Details |
 | --- | --- |
