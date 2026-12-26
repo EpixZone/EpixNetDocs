@@ -11,7 +11,7 @@ The name is used for two things. The **EpixFrame API** is the set of commands a 
 | | |
 | --- | --- |
 | Repository | [EpixZone/epixframe](https://github.com/EpixZone/epixframe) |
-| Example build | [`9e82a08`](https://github.com/EpixZone/epixframe/tree/9e82a08502a3f24e19a7e40854f522626d48d66d/dist), after the `v1.1.1` tag |
+| Example build | [`881d831`](https://github.com/EpixZone/epixframe/tree/881d831eb8e28b2113c90ae9b9b32737e3af3598/dist), after the `v1.1.1` tag |
 | License | MIT |
 | Dependencies | None |
 | Size | About 12 KB minified, 29 KB unminified |
@@ -28,7 +28,7 @@ The repository's `dist/` folder contains three builds:
 | `dist/epixframe.js` | UMD, readable | You load scripts with `<script>` tags and want to read or debug the source. Most official xites ship this one |
 | `dist/epixframe.esm.js` | ES module | You use `import`, with or without a bundler |
 
-Copy the file you chose to a folder such as `js/lib/` in your xite, record where it came from, and keep the license file next to it. The example xite uses [commit `9e82a08`](https://github.com/EpixZone/epixframe/tree/9e82a08502a3f24e19a7e40854f522626d48d66d/dist). It recognizes both legacy and hybrid Xites on a local node. If a new clone loads but never connects to its wrapper, check the bundled library. A native address uses the full 63-character hostname label, so the content origin omits the legacy `epix-` prefix. Keep the origin and parent checks in place when upgrading.
+Copy the file you chose to a folder such as `js/lib/` in your xite, record where it came from, and keep the license file next to it. The example xite uses [commit `881d831`](https://github.com/EpixZone/epixframe/tree/881d831eb8e28b2113c90ae9b9b32737e3af3598/dist). It recognizes both legacy and hybrid Xites on a local node. If a new clone loads but never connects to its wrapper, check the bundled library. A native address uses the full 63-character hostname label, so the content origin omits the legacy `epix-` prefix. Keep the origin and parent checks in place when upgrading.
 
 !!! note "Not on the npm registry"
     The repository has a `package.json` named `@epixzone/epixframe`, but the package is not published to the npm registry at the time of writing, so `npm install @epixzone/epixframe` does not work. Copy the file from the repository instead.
@@ -327,6 +327,7 @@ await epixFrame.fileWrite("data/data.json", toBase64(JSON.stringify(data, null, 
 | Method | Sends | Notes |
 | --- | --- | --- |
 | `dbQuery(query, params?)` | `dbQuery` | Runs a read-only SQL query against the xite's database. Resolves with an array of row objects |
+| `watchDbQuery(query, params?, onRows, options?)` | `dbQuery` | Reads immediately and repeats the local query when indexed files change. Returns a subscription |
 
 Reference: [Database commands](../api/database.md) and [Database](../build/database.md).
 
@@ -336,6 +337,21 @@ var rows = await epixFrame.dbQuery(
   { topic_id: 12 }
 );
 ```
+
+Use a watch for an open view. Keep one-time reads for actions such as checking for duplicates before a save. The watch pauses while the tab is hidden or disconnected and catches up on return. It skips identical rows by default.
+
+```js
+const comments = epixFrame.watchDbQuery(
+  "SELECT body FROM comment WHERE topic_id = :topic ORDER BY added DESC",
+  { topic: 12 },
+  rows => renderComments(rows)
+);
+
+// When the reader leaves the topic
+comments.unsubscribe();
+```
+
+Create the watch once per view. It survives a wrapper reconnect. Use `comments.refresh()` for a manual refresh. If the row callback awaits more data, accept its second argument, `isCurrent`, and check `isCurrent()` after the await before updating the view.
 
 ### Signing and publishing
 

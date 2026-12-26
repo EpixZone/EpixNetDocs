@@ -16,27 +16,39 @@
 <input type='button' onclick='my_site.cmd("fileWrite", ["data.txt", btoa("hello from EpixApi")], function (res) { output.value = "fileWrite data.txt result:"+res+"\n"+output.value })' value='Write file data.txt'>
 <input type='button' onclick='my_site.cmd("fileGet", ["data.txt"], function (res) { output.value = "fileGet result:"+res+"\n"+output.value })' value='Read file data.txt'>
 
-<h2>Database example <small>(You have to restart EpixNet to detect the database)</h2>
+<h2>Database example</h2>
+<h3>Latest messages</h3>
+<ol id="messages" aria-live="polite"></ol>
+<p id="messages-status" role="status">Waiting for the local database…</p>
 <script>
-function createMessage() {
-	// Load current messages.json
-	my_site.cmd("fileGet", "data/messages.json", function (data) {
-		var data = JSON.parse(data)
-		// Generate new message data
-		var message_id = data["next_message_id"]
-		var message = {
-			"message_id": message_id,
-			"topic_id": 1+parseInt(Math.random()*10),
-			"body": "Hello EpixNet database! This is message #"+message_id,
-			"added": +(new Date)
-		}
-		data["next_message_id"] += 1
-		// Add to data file array
-		data["messages"].push(message)
-		output.value = "Inserting message: "+JSON.stringify(message)+"\n"+output.value
-		// Write file to disk (automatically inserted to db)
-		my_site.cmd("fileWrite", ["data/messages.json", btoa(JSON.stringify(data, undefined, '\t'))], function (res) { output.value = "fileWrite data/messages.json result:"+res+"\n"+output.value })
-	})
+async function createMessage(button) {
+  button.disabled = true;
+  const output = document.getElementById("output");
+  try {
+    const path = "data/messages.json";
+    const info = await my_site.siteInfo();
+    if (!info.settings?.own || !info.privatekey) throw new Error("This example needs the saved owner key.");
+    const raw = await my_site.fileGet(path);
+    const data = JSON.parse(raw);
+    const id = data.next_message_id++;
+    data.messages.push({
+      message_id: id,
+      topic_id: 1,
+      body: "Hello EpixNet database! This is message #" + id,
+      added: Date.now()
+    });
+    // The root manifest covers this file. The index only accepts the
+    // new data after the owner signs it.
+    const bytes = new TextEncoder().encode(JSON.stringify(data, null, "\t"));
+    const encoded = btoa(Array.from(bytes, byte => String.fromCharCode(byte)).join(""));
+    if (await my_site.fileWrite(path, encoded) !== "ok") throw new Error("Could not save the message.");
+    if (await my_site.siteSign("stored", "content.json") !== "ok") throw new Error("Could not sign the Xite.");
+    output.value = "Signed message #" + id + " locally.\n" + output.value;
+  } catch (error) {
+    output.value = "Could not sign the message. " + (error.error || error.message || error) + "\n" + output.value;
+  } finally {
+    button.disabled = false;
+  }
 }
 
 function queryMessages() {
@@ -45,7 +57,8 @@ function queryMessages() {
 	})
 }
 </script>
-<input type='button' onclick='createMessage()' value='Create message'>
+<p>This owner action signs the whole Xite locally, including other pending changes. Publishing is separate.</p>
+<button type="button" onclick="createMessage(this)">Create test message and sign Xite</button>
 <input type='button' onclick='queryMessages()' value='SELECT * FROM message ORDER BY added DESC LIMIT 5'>
 
 <h3>Output</h3>
