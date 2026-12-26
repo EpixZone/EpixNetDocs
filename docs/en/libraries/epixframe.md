@@ -14,7 +14,7 @@ The name is used for two things. The **EpixFrame API** is the set of commands a 
 | Example build | [`881d831`](https://github.com/EpixZone/epixframe/tree/881d831eb8e28b2113c90ae9b9b32737e3af3598/dist), after the `v1.1.1` tag |
 | License | MIT |
 | Dependencies | None |
-| Size | About 12 KB minified, 29 KB unminified |
+| Size | About 16 KB minified, 38 KB unminified (browser build) |
 
 ## Install
 
