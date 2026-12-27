@@ -64,7 +64,7 @@ Nothing here is required. A xite is plain HTML, CSS and JavaScript, and the node
 
 | Name | What it is for | Language | Footprint | How to get it | Repository |
 | --- | --- | --- | --- | --- | --- |
-| **EpixFrame** | Talking to the node from a xite page: commands, events, wrapper handshake | JavaScript (UMD and ES module builds), TypeScript declarations | One file, about 12 KB minified or 29 KB unminified, no dependencies | Copy a file from `dist/` at tag `v1.1.0` into your xite | [EpixZone/epixframe](https://github.com/EpixZone/epixframe) |
+| **EpixFrame** | Node commands, events and live database queries | JavaScript (UMD and ES module builds), TypeScript declarations | One file, about 16 KB minified or 38 KB unminified, no dependencies | Copy a file from `dist/` at [`881d831`](https://github.com/EpixZone/epixframe/tree/881d831eb8e28b2113c90ae9b9b32737e3af3598/dist) into your xite | [EpixZone/epixframe](https://github.com/EpixZone/epixframe) |
 | **EpixKit** | Connecting an EVM wallet (Epix Wallet, MetaMask, Rabby and others) to a xite | JavaScript (one script, global `EpixKit`) | One file, about 18 KB unminified, no dependencies | Copy `epixkit.js` at a pinned commit (the repository has no tagged releases) | [EpixZone/epixkit](https://github.com/EpixZone/epixkit) |
 | **create-react-epixnet-app** | Scaffolding a React xite | Bash, Create React App | Not applicable | Not usable as published, see [Frameworks and bundlers](react.md) | [EpixZone/create-react-epixnet-app](https://github.com/EpixZone/create-react-epixnet-app) |
 | **epix-tipping** | Tipping content creators in native EPIX, with on-chain stats and xID lookups | Solidity 0.8.24, Foundry | 3 source files | Clone, or copy the ABI fragments you need | [EpixZone/epix-tipping](https://github.com/EpixZone/epix-tipping) |
@@ -136,7 +136,7 @@ Keep a short `README.md` next to the vendored files that states where each one c
 ```markdown title="js/lib/README.md"
 | File | Source | SHA-256 |
 | --- | --- | --- |
-| `epixframe.min.js` | epixframe, commit 9e82a08, dist/epixframe.min.js | `aeb681b8b35823d4ebd5de3b6b81fac688a1dfdfbcec572ba0e1fbf990e43517` |
+| `epixframe.min.js` | epixframe, commit 881d831, dist/epixframe.min.js | `0254488e418b7870aef6a5694232d818db0399f098cc27d756f5001caca503c3` |
 | `epixkit.js` | epixkit, commit dbba407, epixkit.js | `78cb9e941eb6d6dccf086d535ece969fb99fd8a1a3537ee6ed8f34ecb0434b5c` |
 | `ethers.umd.min.js` | ethers 6.13.4, UMD build | `<sha256>` |
 ```
@@ -195,7 +195,7 @@ For what these xites do from a user's point of view, see [Featured xites](../sta
 
 ## Versions and stability
 
-- **EpixFrame** is tagged at `v1.1.1`. The example xite uses [`9e82a08`](https://github.com/EpixZone/epixframe/tree/9e82a08502a3f24e19a7e40854f522626d48d66d/dist) for the newer wrapper origin checks. The package is not published to the npm registry.
+- **EpixFrame** is tagged at `v1.1.1`. The example xite uses [`881d831`](https://github.com/EpixZone/epixframe/tree/881d831eb8e28b2113c90ae9b9b32737e3af3598/dist) for the wrapper origin checks and `watchDbQuery`. The package is not published to the npm registry.
 - **EpixKit** has no tags. [Commit `dbba407`](https://github.com/EpixZone/epixkit/blob/dbba4072f0182c0636b493d232f53d40c73794e3/epixkit.js) selects the configured chain before the Epix Wallet account prompt.
 - **The contract kits** are examples and starting points. Read [Contract kits](contracts.md) for which deployed addresses are published.
 - **The UI kit** has no version number. Copy the two CSS files together, since the component file depends on the token file.

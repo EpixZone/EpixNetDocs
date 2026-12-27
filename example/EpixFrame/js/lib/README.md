@@ -1,3 +1,3 @@
-The example loads the [EpixFrame browser build at `9e82a08`](https://github.com/EpixZone/epixframe/blob/9e82a08502a3f24e19a7e40854f522626d48d66d/dist/epixframe.js) before `MySite.js`.
+The example loads the [EpixFrame browser build at `881d831`](https://github.com/EpixZone/epixframe/blob/881d831eb8e28b2113c90ae9b9b32737e3af3598/dist/epixframe.js) before `MySite.js`.
 
-The SHA-256 of `epixframe.js` is `98da3382f55da46191cc8f5f89b8e57f08ca78f4fe43665627a9d5a92f18fa8a`. See [the MIT license](epixframe-LICENSE.txt).
+The SHA-256 of `epixframe.js` is `0c22186d9ea519decbd645d69d930d482e1bd3d57bd55b488df3f50d3a49a1e5`. See [the MIT license](epixframe-LICENSE.txt).
