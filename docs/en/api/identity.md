@@ -866,11 +866,13 @@ Signs one record of a signed merge file, such as a post, comment or vote, with t
 
 | Parameter | Type | Required | Description |
 | --- | --- | --- | --- |
-| `record` | object | yes | The record without `sign` (position 0, or the `record` key). A new record needs either a `key`, or a `nonce` and a `date_added`. |
-| `inner_path` | string | Required for hybrid records | The merge file the record will be written to, for example `data/users/alice.epix/posts.json` (position 1). The node then adds a signed `ctx` that binds the record to that file of that xite, so it is valid nowhere else. |
-| `address` | string | no | The xite that holds the merge file, when it is not the page's own (position 2). A merger passes the merged hub. The page must be allowed to write there. |
+| `record` | object | yes | The unsigned draft (position 0, or the `record` key). A new record needs either a `key`, or a `nonce` and a `date_added`. Omit `author`, `sign`, `ctx` and `epix_record_proof`. |
+| `inner_path` | string | For merged hubs, linked edits and hubs that require file binding | The canonical path within the destination xite, for example `data/users/alice.epix/posts.json` (position 1). Keep the `merged-…` prefix for file operations only. |
+| `address` | string | For a merged hub | The address of the destination hub (position 2). The page must be allowed to write there. |
 
-**Returns:** the record with `author`, `post_id` (when it had none), `ctx` (when `inner_path` was given) and `sign` filled in. If the signed root declares `epix_record_keys`, pass a canonical relative path. The node checks the selected signer's pin and also includes `epix_record_proof`. Preserve the returned record in full.
+The returned record includes `author`, `post_id` and `sign`. Passing `inner_path` adds a signed `ctx` equal to `<canonical hub address>/<inner_path>`. Preserve the entire returned record, including any `epix_record_proof`.
+
+Check [serverInfo](xite.md#serverinfo) before writing. On EpixNet v0.7.10 and the v0.7.11 prerelease, only hubs with an `epix_record_keys` roster get the additional proof. Builds with `hybrid_record_signing: true` sign every new record with both secp256k1 and ML-DSA-65. With a path, the proof has `v: 1`. If a proof is required and missing, stop the write.
 
 ```js
 var signed = await epixFrame.cmd("recordSign", [{
@@ -888,8 +890,9 @@ Notes:
 
 - `author` is always the address of the signing key, so a page cannot claim another author.
 - A record with a `key` gets a `post_id` derived from the author and the key, so later versions replace earlier ones. Otherwise the `post_id` comes from the author, `nonce` and `date_added`. An edit keeps the `post_id` it already has.
-- Always pass `inner_path`. A record without `ctx` can be replayed into another user's file or another hub that accepts the same signer. A hub owner can require `ctx` for every record by adding `"record_context": "required"` to the root `content.json`; from then on, records without it are dropped. A record whose `ctx` names another file is always dropped.
-- A page cannot set `ctx` itself: a record that already carries one is refused.
+- Pass `inner_path` even on a standalone xite. For older callers that omit it, builds with automatic hybrid signing return a version 2 proof bound to the page's own hub. It has a `hub` field and no file binding. A hub with `"record_context": "required"` or an `epix_record_keys` roster requires a file path. Never retry a failed request without its path.
+- For a [merged hub](../build/merger-hubs.md), use `[record, inner_path, hubAddress]`. A proof bound to the merger cannot be used on the hub.
+- For an edit from another device on the same xID, keep the original numeric `post_id`, set `xid_edit_of` to the creator's original `sign` and pass the file path. The creator omits `xid_edit_of` when editing again.
 - A moderation tombstone should carry `target_author`, the author of the post it removes. A tombstone with `target_author` only hides that author's version of the `post_id`, so a tombstone issued for a copy made by someone else cannot hide the original.
 - Errors: `recordSign: record required`, `record must be a JSON object`, `record needs a nonce or a key`, `record needs a date_added`, `recordSign: a record cannot carry the content.json field ctx`, `Forbidden` (no write access to `address`), and the xID error when no identity is selected.
 - The full write pattern, including edits, deletes and moderation tombstones, is in [Signed merge files](../build/files.md#signed-merge-files).
