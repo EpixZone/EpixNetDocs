@@ -58,6 +58,7 @@ No parameters.
 | `connections` | number | The number of open peer connections. |
 | `bittorrent`, `bt_swarm` | boolean | Whether this build includes BitTorrent support, and whether its swarm can run in the current Tor mode. Check these before offering a feature that depends on them. |
 | `epix_browser` | boolean | Whether the node runs under EpixNet Browser. |
+| `hybrid_record_signing` | boolean | `true` when [recordSign](identity.md#recordsign) adds an ML-DSA-65 proof to every new record. EpixNet v0.7.10 and the v0.7.11 prerelease omit this field. Both can still sign hybrid records on a hub with a signer roster. |
 | `xid_trust` | object | The state of the node's xID verification, with fields such as `state` and `anchored`. See [xID light client](../internals/xid-light-client.md). |
 
 The object also carries fields kept for the Dashboard and for compatibility with older xites, among them `dist_type`, `fileserver_ip`, `ui_ip`, `ui_port`, `debug`, `timecorrection`, `lib_verify_best`, `plugins_rev`, `tor_has_meek_bridges`, `tor_use_bridges`, `browser_tor_clearnet`, `launch`, `multiuser`, `multiuser_admin` and `master_address`.

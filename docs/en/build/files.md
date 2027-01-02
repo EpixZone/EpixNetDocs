@@ -413,7 +413,7 @@ The records array is always named `post`, whatever it holds.
 | `moderated` | Page | With `deleted: true`, marks a moderator's tombstone. |
 | `author` | Node | The signing address. The node always sets it, so a page cannot claim another author. |
 | `ctx` | Node | The canonical hub address and the merge file's inner path, joined with `/`. A record carrying this field only verifies in that file. |
-| `epix_record_proof` | Node | On a hub that requires hybrid records, the signer's ML-DSA-65 public key, signature, address and proof version. |
+| `epix_record_proof` | Node | The signer's ML-DSA-65 public key, signature, address and proof version on a hybrid record. |
 | `post_id` | Node | The item's stable id, derived from the author and the nonce or key. |
 | `sign` | Node | Signature over the record without `sign`. |
 | anything else | Page | Your own columns: `body`, `title`, `topic_uri` and so on. |
@@ -422,7 +422,23 @@ All versions of an item stay in the file. For display, for the database and for 
 
 ### Hybrid merge records
 
-The [root signature](publishing.md) authenticates the hub owner's policies. To require both secp256k1 and ML-DSA-65 signatures on every attributed record, the owner of a hybrid hub can also enroll individual author and moderator keys.
+The [root signature](publishing.md) authenticates the hub owner's policies. User signatures are separate. EpixNet v0.7.10 and the v0.7.11 prerelease add an ML-DSA-65 proof to new records only when the owner has enrolled a signer roster. [Automatic user signing](https://github.com/EpixZone/EpixNet/pull/889) merged after both tags.
+
+On builds that report `hybrid_record_signing: true` in [serverInfo](../api/xite.md#serverinfo), the node signs new user manifests and attributed records with both secp256k1 and ML-DSA-65. This works on both xite address formats without enrolling the root or adding a roster. The usual xID, permission and quota checks still apply.
+
+The user's signed `content.json` carries `epix_user_proof` and a map of signer addresses to key fingerprints in `epix_user_pins`. The first verified signature pair establishes a pin for that signer. Later signatures must preserve existing pins, including those of other linked devices.
+
+#### Upgrade a user directory
+
+1. Back up the publishing profile and any imported keys. The node derives each signing key from the profile's master seed, the destination xite and the signing account. Restoring the classical key alone on another profile will give a different fingerprint.
+2. Update merger clients to pass the destination path and hub to [recordSign](../api/identity.md#recordsign) before upgrading writers. Coordinate the upgrade with readers and seeders. Older nodes do not enforce the new user proofs.
+3. Sync all declared merge files before the first signature. The node records digests of verified classical records in `epix_legacy_records`, grouped by file. Those exact versions remain readable. New edits and deletions need both signatures.
+4. Check [fileRules](../api/files.md#filerules). Allow about 7 KB per proof plus the initial list of digests and signer pins. The signed manifest counts toward the directory limit. Each merge file has its own limit.
+5. Publish from one linked device first. Sync its accepted manifest and files to the other devices before they sign. If the node reports missing history, sync the complete collection and retry.
+
+#### Optional signer roster
+
+An owner who wants to restrict a hybrid hub to specific authors and moderators can enroll their keys in `epix_record_keys`. Every record then needs a proof from an enrolled signer and an exact file path.
 
 !!! warning "Plan the migration before enrolling"
     Existing records without valid dual proofs fail the next verified merge. Back up the hub, arrange for authors to migrate their records and allow about 7 KB of extra space per record. The roster must remain in future roots. This policy works best when the owner can verify and enroll every signer.
@@ -482,6 +498,7 @@ function addComment(info, topicUri, body) {
 // Edit or delete: a new version of the same item.
 async function reviseComment(info, previous, changes, remove) {
   const record = Object.assign({}, previous, changes);
+  delete record.author;
   delete record.sign;                        // post_id, nonce and date_added carry over
   delete record.ctx;                         // the node sets the context and proofs
   delete record.epix_record_proof;

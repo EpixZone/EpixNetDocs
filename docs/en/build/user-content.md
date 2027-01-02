@@ -309,6 +309,8 @@ const rules = await Page.cmd("fileRules", dir + "/content.json");
 const left = rules.max_size - rules.current_size;
 ```
 
+The signed `content.json` counts toward this limit. On builds with [automatic hybrid signing](files.md#hybrid-merge-records), leave room for the user proof, signer fingerprints and any history digests before writing the first update.
+
 ## Choose a storage style
 
 There are two ways to store what a visitor writes.
